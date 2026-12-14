@@ -1,0 +1,233 @@
+diff --git a/dist/family-chart.esm.js b/dist/family-chart.esm.js
+index 3867be0c29f9f0e77fd9906173afdf47947d3e90..3c488f27f0e6f71e5414b5e86eb2bcddd6dd6583 100644
+--- a/dist/family-chart.esm.js
++++ b/dist/family-chart.esm.js
+@@ -692,6 +692,13 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+         });
+     }
+     function setupSpouses(tree, node_separation) {
++        // Custom multi-spouse layout (kept in a local Bun patch):
++        // - 0 or 1 spouse keeps the upstream family-chart behavior unchanged.
++        // - 2 spouses are placed on opposite sides of the bloodline person and each
++        //   spouse's children are grouped and centred between that person and spouse.
++        // - 3+ spouses alternate sides around the bloodline person; extra spouses on the
++        //   same side move outward in non-overlapping wings, with children centred between
++        //   the bloodline person and the matching spouse.
+         for (let i = tree.length; i--;) {
+             const d = tree[i];
+             if (!d.is_ancestry) {
+@@ -701,25 +708,30 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+                 if (spouses.length > 0) {
+                     if (one_level_rels && d.depth > 0)
+                         continue;
+-                    const side = d.data.data.gender === "M" ? -1 : 1; // female on right
+-                    d.x += spouses.length / 2 * node_separation * side;
+-                    spouses.forEach((sp_id, i) => {
+-                        const spouse = {
+-                            data: data_stash.find(d0 => d0.id === sp_id),
+-                            added: true,
+-                            depth: d.depth,
+-                            spouse: d,
+-                            x: d.x - (node_separation * (i + 1)) * side,
+-                            y: d.y,
+-                            tid: `${d.data.id}-spouse-${i}`,
+-                        };
+-                        spouse.sx = i > 0 ? spouse.x : spouse.x + (node_separation / 2) * side;
+-                        spouse.sy = i > 0 ? spouse.y : spouse.y + (node_separation / 2) * side;
+-                        if (!d.spouses)
+-                            d.spouses = [];
+-                        d.spouses.push(spouse);
+-                        tree.push(spouse);
+-                    });
++                    if (spouses.length === 1) {
++                        const side = d.data.data.gender === "M" ? -1 : 1; // female on right
++                        d.x += spouses.length / 2 * node_separation * side;
++                        spouses.forEach((sp_id, i) => {
++                            const spouse = {
++                                data: data_stash.find(d0 => d0.id === sp_id),
++                                added: true,
++                                depth: d.depth,
++                                spouse: d,
++                                x: d.x - (node_separation * (i + 1)) * side,
++                                y: d.y,
++                                tid: `${d.data.id}-spouse-${i}`,
++                            };
++                            spouse.sx = i > 0 ? spouse.x : spouse.x + (node_separation / 2) * side;
++                            spouse.sy = i > 0 ? spouse.y : spouse.y + (node_separation / 2) * side;
++                            if (!d.spouses)
++                                d.spouses = [];
++                            d.spouses.push(spouse);
++                            tree.push(spouse);
++                        });
++                    }
++                    else {
++                        layoutMultipleSpouses(d, spouses, node_separation, tree);
++                    }
+                 }
+             }
+             if (d.parents && d.parents.length === 2) {
+@@ -731,6 +743,164 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+                 p1.x = x(p2, p1);
+             }
+         }
++        function layoutMultipleSpouses(d, spouses, node_separation, tree) {
++            const childGroups = new Map();
++            const ungroupedChildren = [];
++            (d.children || []).forEach(child => {
++                const parents = child.data.rels.parents || [];
++                const otherId = parents.find(p => p !== d.data.id && spouses.includes(p)) || parents.find(p => spouses.includes(p));
++                if (otherId && spouses.includes(otherId)) {
++                    if (!childGroups.has(otherId))
++                        childGroups.set(otherId, []);
++                    childGroups.get(otherId).push(child);
++                }
++                else {
++                    ungroupedChildren.push(child);
++                }
++            });
++            const collectNodes = (roots) => {
++                const nodes = [];
++                const seen = new Set();
++                const stack = [...roots];
++                while (stack.length) {
++                    const n = stack.pop();
++                    if (!n || seen.has(n))
++                        continue;
++                    seen.add(n);
++                    nodes.push(n);
++                    if (n.spouses)
++                        n.spouses.forEach(sp => stack.push(sp));
++                    if (n.children)
++                        n.children.forEach(ch => stack.push(ch));
++                }
++                return nodes;
++            };
++            const groupInfo = spouses.map(sp_id => {
++                const children = childGroups.get(sp_id) || [];
++                const nodes = collectNodes(children);
++                let minX = Infinity;
++                let maxX = -Infinity;
++                nodes.forEach(n => {
++                    if (n.x < minX)
++                        minX = n.x;
++                    if (n.x > maxX)
++                        maxX = n.x;
++                });
++                return {
++                    sp_id,
++                    children,
++                    nodes,
++                    hasChildren: children.length > 0,
++                    minX,
++                    maxX,
++                    width: nodes.length ? maxX - minX : 0
++                };
++            });
++            const centerNodes = collectNodes(ungroupedChildren);
++            let centerMinX = Infinity;
++            let centerMaxX = -Infinity;
++            centerNodes.forEach(n => {
++                if (n.x < centerMinX)
++                    centerMinX = n.x;
++                if (n.x > centerMaxX)
++                    centerMaxX = n.x;
++            });
++            const centerHasChildren = centerNodes.length > 0;
++            const centerWidth = centerHasChildren ? centerMaxX - centerMinX : 0;
++            const shiftNodes = (nodes, delta) => {
++                if (!delta)
++                    return;
++                nodes.forEach(n => {
++                    n.x += delta;
++                    if (typeof n.sx === 'number')
++                        n.sx += delta;
++                });
++            };
++            const shiftGroup = (group, targetCenter) => {
++                if (!group.hasChildren || !group.nodes.length)
++                    return;
++                const currentCenter = (group.minX + group.maxX) / 2;
++                shiftNodes(group.nodes, targetCenter - currentCenter);
++            };
++            const preferredSide = d.data.data.gender === "M" ? 1 : -1;
++            const addSpouse = (sp_id, index, x) => {
++                const spouse = {
++                    data: data_stash.find(d0 => d0.id === sp_id),
++                    added: true,
++                    depth: d.depth,
++                    spouse: d,
++                    x,
++                    y: d.y,
++                    tid: `${d.data.id}-spouse-${index}`,
++                };
++                if (!d.spouses)
++                    d.spouses = [];
++                d.spouses.push(spouse);
++                tree.push(spouse);
++                return spouse;
++            };
++            if (groupInfo.length === 2) {
++                const g0 = groupInfo[0];
++                const g1 = groupInfo[1];
++                const w0 = g0.hasChildren ? g0.width : null;
++                const w1 = g1.hasChildren ? g1.width : null;
++                let distance = node_separation;
++                if (w0 !== null)
++                    distance = Math.max(distance, w0);
++                if (w1 !== null)
++                    distance = Math.max(distance, w1);
++                if (w0 !== null && w1 !== null)
++                    distance = Math.max(distance, (w0 + w1) / 2 + node_separation);
++                if (centerHasChildren) {
++                    distance = Math.max(distance, centerWidth / 2 + node_separation);
++                    if (w0 !== null)
++                        distance = Math.max(distance, w0 + centerWidth + 2 * node_separation);
++                    if (w1 !== null)
++                        distance = Math.max(distance, w1 + centerWidth + 2 * node_separation);
++                }
++                const sideSigns = [preferredSide, -preferredSide];
++                groupInfo.forEach((group, i) => {
++                    const sign = sideSigns[i];
++                    const spouse = addSpouse(group.sp_id, i, d.x + sign * distance);
++                    spouse.sx = d.x + sign * distance / 2;
++                    spouse.sy = spouse.y;
++                    shiftGroup(group, spouse.sx);
++                });
++            }
++            else {
++                const sideCursor = new Map([[preferredSide, centerHasChildren ? centerWidth / 2 : 0], [-preferredSide, centerHasChildren ? centerWidth / 2 : 0]]);
++                const firstOnSide = new Map([[preferredSide, true], [-preferredSide, true]]);
++                groupInfo.forEach((group, i) => {
++                    const sign = (i % 2 === 0) ? preferredSide : -preferredSide;
++                    const cursor = sideCursor.get(sign);
++                    const first = firstOnSide.get(sign);
++                    let spouseDistance;
++                    let attachmentX;
++                    if (group.hasChildren) {
++                        const innerPad = first ? (centerHasChildren ? node_separation : node_separation / 2) : node_separation;
++                        const groupMin = cursor + innerPad;
++                        const targetCenter = groupMin + group.width / 2;
++                        const groupMax = groupMin + group.width;
++                        spouseDistance = Math.max(cursor + node_separation, groupMax + innerPad);
++                        attachmentX = d.x + sign * targetCenter;
++                        shiftGroup(group, attachmentX);
++                    }
++                    else {
++                        spouseDistance = cursor + node_separation;
++                        attachmentX = d.x + sign * spouseDistance / 2;
++                    }
++                    const spouse = addSpouse(group.sp_id, i, d.x + sign * spouseDistance);
++                    spouse.sx = attachmentX;
++                    spouse.sy = spouse.y;
++                    sideCursor.set(sign, spouseDistance);
++                    firstOnSide.set(sign, false);
++                });
++            }
++            if (centerHasChildren) {
++                const currentCenter = (centerMinX + centerMaxX) / 2;
++                shiftNodes(centerNodes, d.x - currentCenter);
++            }
++        }
+     }
+     function setupProgenyParentsPos(tree) {
+         tree.forEach(d => {
