@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, createApp, h, ref, watch } from 'vue'
+import { onMounted, onUnmounted, createApp, h, ref, computed, watch } from 'vue'
 import * as f3 from 'family-chart'
 import './FamilyChart.css'
 import AvatarUpload from './AvatarUpload.vue'
@@ -11,6 +11,12 @@ import { useToast } from '../composables/useToast'
 import { useAuth } from '../composables/useAuth'
 import { useConfirm } from '../composables/useConfirm'
 import { useSaveStatus } from '../composables/useSaveStatus'
+import {
+  computeHiddenRelatives,
+  formatMessage,
+  pickBestHiddenCard,
+  type HiddenCardSummary,
+} from '../utils/hiddenRelatives'
 
 type ChartType = ReturnType<typeof f3.createChart>
 type EditTreeType = ReturnType<ChartType['editTree']>
@@ -38,6 +44,9 @@ const isLoading = ref(true)
 const loadError = ref('')
 const isTreeEmpty = ref(false)
 const isEmptyBusy = ref(false)
+const hiddenTotal = ref(0)
+const suggestedHiddenCard = ref<{ id: string; count: number; name: string } | null>(null)
+let hiddenCards: HiddenCardSummary[] = []
 
 const MOBILE_QUERY = '(max-width: 768px)'
 const MOBILE_SCALE = 0.72
@@ -61,6 +70,116 @@ function toggleOrientation() {
   }
   f3Chart?.updateTree()
   applyReadableMobileView()
+}
+
+const hiddenCountLabel = computed(() => {
+  const count = hiddenTotal.value
+  const noun = count === 1 ? t('ui.hiddenRelative') : t('ui.hiddenRelatives')
+  return `${count} ${noun}`
+})
+
+const showHiddenTitle = computed(() => {
+  const best = suggestedHiddenCard.value
+  if (!best) return t('ui.showHidden')
+  const relatives = best.count === 1 ? t('ui.hiddenRelative') : t('ui.hiddenRelatives')
+  return formatMessage(t('ui.showHiddenFor'), {
+    count: best.count,
+    relatives,
+    name: best.name || '?',
+  })
+})
+
+function personDisplayName(person: { data?: Record<string, unknown> }): string {
+  const first = typeof person.data?.['first name'] === 'string' ? person.data['first name'].trim() : ''
+  const last = typeof person.data?.['last name'] === 'string' ? person.data['last name'].trim() : ''
+  return [first, last].filter(Boolean).join(' ')
+}
+
+function revealPerson(personId: string) {
+  if (!f3Chart) return
+  f3Chart.updateMainId(personId)
+  if (isMobile() && currentData.length > 4) {
+    f3Chart.updateTree({ tree_position: 'main_to_middle', scale: MOBILE_SCALE })
+  } else {
+    f3Chart.updateTree({})
+  }
+}
+
+function revealSuggestedHiddenBranch() {
+  const best = suggestedHiddenCard.value
+  if (best) revealPerson(best.id)
+}
+
+function decorateHiddenCards() {
+  const chart = f3Chart
+  if (!chart) return
+  const container = document.querySelector('#FamilyChart')
+  if (!container) return
+
+  const cardElements = new Map<string, HTMLElement>()
+  container.querySelectorAll<HTMLElement>('#htmlSvg .cards_view .card').forEach((cardEl) => {
+    const tid = cardEl.dataset.id
+    if (tid) cardElements.set(tid, cardEl)
+  })
+
+  for (const summary of hiddenCards) {
+    const cardEl = cardElements.get(summary.tid)
+    const miniTreeEl = cardEl?.querySelector<HTMLElement>('.mini-tree')
+    if (!miniTreeEl) continue
+
+    const person = chart.store.getDatum(summary.id)
+    const name = person ? personDisplayName(person) : ''
+    const relatives = summary.hiddenCount === 1 ? t('ui.hiddenRelative') : t('ui.hiddenRelatives')
+    const label = formatMessage(t('ui.showHiddenFor'), {
+      count: summary.hiddenCount,
+      relatives,
+      name: name || '?',
+    })
+
+    const badge = document.createElement('button')
+    badge.type = 'button'
+    badge.className = 'f3-hidden-badge'
+    badge.textContent = `+${summary.hiddenCount}`
+    badge.setAttribute('aria-label', label)
+    badge.title = label
+    badge.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      revealPerson(summary.id)
+    })
+
+    miniTreeEl.replaceChildren(badge)
+    miniTreeEl.classList.add('f3-hidden-branch')
+  }
+}
+
+function updateHiddenAffordances() {
+  const chart = f3Chart
+  const tree = chart?.store.getTree()
+  if (!chart || !tree) {
+    hiddenCards = []
+    hiddenTotal.value = 0
+    suggestedHiddenCard.value = null
+    return
+  }
+
+  const summary = computeHiddenRelatives(tree.data, chart.store.getData())
+  hiddenCards = summary.cards
+  hiddenTotal.value = summary.hiddenTotal
+
+  const best = summary.hiddenTotal > 0 ? pickBestHiddenCard(summary.cards) : null
+  if (best) {
+    const person = chart.store.getDatum(best.id)
+    suggestedHiddenCard.value = {
+      id: best.id,
+      count: best.hiddenCount,
+      name: person ? personDisplayName(person) : '',
+    }
+  } else {
+    suggestedHiddenCard.value = null
+  }
+
+  decorateHiddenCards()
 }
 
 defineExpose({ toggleOrientation })
@@ -331,6 +450,10 @@ function initChart(data: f3.Data, animate = true) {
     f3EditTree!.setEdit()
   }
 
+  f3Chart.setAfterUpdate(() => {
+    updateHiddenAffordances()
+  })
+
   f3Chart.updateTree({ initial: true })
 
   // On small screens "fit" zooms the whole tree out until names are unreadable.
@@ -355,6 +478,9 @@ function destroyChart() {
   f3EditTree?.destroy()
   f3EditTree = null
   f3Chart = null
+  hiddenCards = []
+  hiddenTotal.value = 0
+  suggestedHiddenCard.value = null
   const container = document.querySelector('#FamilyChart')
   if (container) container.innerHTML = ''
 }
@@ -461,6 +587,34 @@ onUnmounted(() => {
 <template>
   <div class="chart-root">
     <div id="FamilyChart" class="f3"></div>
+    <div
+      v-if="hiddenTotal > 0"
+      class="hidden-notice"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="hidden-notice-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M19 8v6M22 11h-6" />
+        </svg>
+      </span>
+      <span class="hidden-notice-body">
+        <span class="hidden-notice-title">{{ hiddenCountLabel }}</span>
+        <span v-if="suggestedHiddenCard" class="hidden-notice-hint">{{ t('ui.hiddenNoticeHint') }}</span>
+      </span>
+      <button
+        v-if="suggestedHiddenCard"
+        type="button"
+        class="hidden-notice-action"
+        :title="showHiddenTitle"
+        :aria-label="showHiddenTitle"
+        @click="revealSuggestedHiddenBranch"
+      >
+        {{ t('ui.showHidden') }}
+      </button>
+    </div>
     <div v-if="!isLoading && !loadError && isTreeEmpty && !isEditing" class="empty-state">
       <div class="empty-card">
         <span class="empty-mark"><BrandMark /></span>

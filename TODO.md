@@ -2,7 +2,7 @@
 
 ## High Priority
 
-- [ ] **Make hidden nodes obvious to the user**
+- [x] **Make hidden nodes obvious to the user**
   When a node is clicked (for example a child/grandchild), branches such as grandparents can disappear. Right now the only indication is two tiny icons on cards. Add a clear, visible affordance (e.g. a "hidden relatives" badge / expand button with count, a tooltip/hint, or an animation) so it is obvious that family members are hidden and how to show them again.
 
 - [ ] **Fix layout for multiple spouses / divorced partners**

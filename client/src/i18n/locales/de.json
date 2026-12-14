@@ -54,7 +54,12 @@
     "confirmRemoveRelationMessage": "Die Verbindung zu dieser Person wird entfernt.",
     "delete": "Löschen",
     "removeRelation": "Beziehung entfernen",
-    "menu": "Weitere Optionen"
+    "menu": "Weitere Optionen",
+    "hiddenRelative": "versteckter Verwandter",
+    "hiddenRelatives": "versteckte Verwandte",
+    "hiddenNoticeHint": "Tippe auf ein +-Abzeichen auf einer Karte, um sie anzuzeigen",
+    "showHidden": "Anzeigen",
+    "showHiddenFor": "{count} {relatives} von {name} anzeigen"
   },
   "auth": {
     "title": "Anmelden",

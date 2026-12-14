@@ -8,6 +8,7 @@
     "dev:server": "bun run --watch server.ts",
     "build": "cd client && bun run build",
     "start": "bun run server.ts",
+    "test": "bun test tests",
     "screenshot": "bun run scripts/screenshot.ts"
   },
   "devDependencies": {
