@@ -3,11 +3,14 @@ import { onMounted, onUnmounted, createApp, h, ref, watch } from 'vue'
 import * as f3 from 'family-chart'
 import './FamilyChart.css'
 import AvatarUpload from './AvatarUpload.vue'
+import BrandMark from './BrandMark.vue'
 import { useI18n } from '../i18n'
 import { useSSE } from '../composables/useSSE'
 import { useEditLock } from '../composables/useEditLock'
 import { useToast } from '../composables/useToast'
 import { useAuth } from '../composables/useAuth'
+import { useConfirm } from '../composables/useConfirm'
+import { useSaveStatus } from '../composables/useSaveStatus'
 
 type ChartType = ReturnType<typeof f3.createChart>
 type EditTreeType = ReturnType<ChartType['editTree']>
@@ -17,16 +20,24 @@ let f3Chart: ChartType | null = null
 let f3EditTree: EditTreeType | null = null
 const mountedAvatarApps: ReturnType<typeof createApp>[] = []
 let currentData: f3.Data = []
+let openFirstPersonOnEdit = false
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+let pendingSaveData: f3.Data | null = null
+let saveVersion = 0
 
 const { t, localeRef } = useI18n()
-const { events, connect, clientId } = useSSE()
-const { isLockedByOther, isEditing } = useEditLock()
+const { events, connect, clientId, isConnected } = useSSE()
+const { isLockedByOther, isEditing, acquireLock } = useEditLock()
 const { showToast } = useToast()
 const { apiFetch } = useAuth()
+const { confirmAction } = useConfirm()
+const { setSaveState } = useSaveStatus()
 
 const isVertical = ref(localStorage.getItem('orientation') !== 'horizontal')
 const isLoading = ref(true)
 const loadError = ref('')
+const isTreeEmpty = ref(false)
+const isEmptyBusy = ref(false)
 
 const MOBILE_QUERY = '(max-width: 768px)'
 const MOBILE_SCALE = 0.72
@@ -72,7 +83,7 @@ async function saveTree(data: f3.Data): Promise<void> {
 function placeholderData(): f3.Data {
   return [{
     id: '0',
-    data: { 'first name': t('ui.click'), 'last name': t('ui.toEdit'), 'birthday': '', 'death date': '', 'avatar': '', gender: 'M' },
+    data: { 'first name': t('ui.newPerson'), 'last name': '', 'birthday': '', 'death date': '', 'avatar': '', gender: 'M' },
     rels: { parents: [], spouses: [], children: [] }
   }] as f3.Data
 }
@@ -87,13 +98,89 @@ function getI18nFields() {
   ]
 }
 
+function scheduleSave(data: f3.Data) {
+  pendingSaveData = data
+  setSaveState('saving')
+  if (saveTimer !== null) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    void flushSave()
+  }, 450)
+}
+
+async function flushSave() {
+  const data = pendingSaveData
+  if (!data) return
+  pendingSaveData = null
+  const version = ++saveVersion
+  try {
+    await saveTree(data)
+    if (version === saveVersion && !pendingSaveData) {
+      setSaveState('saved')
+    }
+    if (data.length === 0) {
+      isTreeEmpty.value = true
+      if (!isEditing.value) {
+        currentData = placeholderData()
+        initChart(currentData, false)
+      }
+    } else {
+      isTreeEmpty.value = false
+    }
+  } catch (error) {
+    console.error('Save error:', error)
+    setSaveState('error')
+    showToast(t('ui.saveFailed'), 4500, 'error')
+  }
+}
+
 function setupFormExtensions(cont: HTMLElement, form_creator: FormCreatorWithDatumId) {
-  const form = cont.tagName === 'FORM' ? cont : cont.querySelector('form')
+  const form = (cont.tagName === 'FORM' ? cont : cont.querySelector('form')) as HTMLFormElement | null
   const isFieldEditable = form ? !form.classList.contains('non-editable') : true
   const personId = form_creator.datum_id
 
   const closeBtn = cont.querySelector('.f3-close-btn')
   if (closeBtn) closeBtn.setAttribute('title', t('ui.close'))
+
+  if (form) {
+    const cancelBtn = form.querySelector('.f3-cancel-btn') as HTMLButtonElement | null
+    if (cancelBtn) cancelBtn.textContent = t('ui.cancel')
+    const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement | null
+    if (submitBtn) submitBtn.textContent = t('ui.save')
+    const deleteBtn = form.querySelector('.f3-delete-btn') as HTMLButtonElement | null
+    if (deleteBtn) deleteBtn.textContent = t('ui.delete')
+    const removeBtn = form.querySelector('.f3-remove-relative-btn') as HTMLButtonElement | null
+    if (removeBtn) removeBtn.textContent = t('ui.removeRelation')
+
+    if (!form.dataset.confirmAdded) {
+      form.dataset.confirmAdded = 'true'
+      form.addEventListener('click', async (event) => {
+        const target = event.target as Element | null
+        const btn = target?.closest('.f3-delete-btn, .f3-remove-relative-btn') as HTMLButtonElement | null
+        if (!btn) return
+        if (btn.dataset.confirmed === 'true') {
+          delete btn.dataset.confirmed
+          return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        const isDelete = btn.classList.contains('f3-delete-btn')
+        const ok = await confirmAction({
+          title: isDelete ? t('ui.confirmDeleteTitle') : t('ui.confirmRemoveRelationTitle'),
+          message: isDelete ? t('ui.confirmDeleteMessage') : t('ui.confirmRemoveRelationMessage'),
+          confirmLabel: isDelete ? t('ui.delete') : t('ui.removeRelation'),
+          cancelLabel: t('ui.cancel'),
+          danger: true,
+        })
+        if (ok && form.contains(btn)) {
+          btn.dataset.confirmed = 'true'
+          btn.click()
+          delete btn.dataset.confirmed
+        }
+      }, true)
+    }
+  }
 
   if (isFieldEditable) {
     cont.querySelector('.f3-add-relative-btn')?.setAttribute('title', t('ui.addRelative'))
@@ -237,10 +324,7 @@ function initChart(data: f3.Data, animate = true) {
       const updatedData = f3EditTree?.exportData()
       if (updatedData) {
         currentData = updatedData as f3.Data
-        saveTree(currentData).catch((error) => {
-          console.error('Save error:', error)
-          showToast(t('ui.saveFailed'), 4500, 'error')
-        })
+        scheduleSave(currentData)
       }
     })
 
@@ -252,6 +336,17 @@ function initChart(data: f3.Data, animate = true) {
   // On small screens "fit" zooms the whole tree out until names are unreadable.
   // Start at a readable zoom focused on the main person; the user can pan/zoom.
   applyReadableMobileView()
+
+  if (openFirstPersonOnEdit && isEditing.value && f3EditTree) {
+    openFirstPersonOnEdit = false
+    requestAnimationFrame(() => {
+      f3EditTree?.openFormWithId('0')
+      requestAnimationFrame(() => {
+        const editBtn = document.querySelector('.f3-form-cont .f3-edit-btn') as HTMLElement | null
+        editBtn?.click()
+      })
+    })
+  }
 }
 
 function destroyChart() {
@@ -275,15 +370,30 @@ async function loadTree() {
   isLoading.value = true
   loadError.value = ''
   try {
-    let data = await fetchTree()
-    if (data.length === 0) data = placeholderData()
-    currentData = data
-    initChart(data)
+    const data = await fetchTree()
+    isTreeEmpty.value = data.length === 0
+    currentData = data.length === 0 ? placeholderData() : data
+    initChart(currentData)
   } catch (error) {
     console.error('Fetch tree error:', error)
     loadError.value = t('ui.loadTreeError')
   } finally {
     isLoading.value = false
+  }
+}
+
+async function startEmptyTree() {
+  if (isEmptyBusy.value) return
+  isEmptyBusy.value = true
+  openFirstPersonOnEdit = true
+  try {
+    const ok = await acquireLock()
+    if (!ok) {
+      openFirstPersonOnEdit = false
+      showToast(isLockedByOther.value ? t('ui.lockedByOther') : t('ui.connectionError'), 4000, 'error')
+    }
+  } finally {
+    isEmptyBusy.value = false
   }
 }
 
@@ -307,6 +417,7 @@ onMounted(async () => {
   addSSEListener('tree_updated', () => {
     if (isEditing.value) return
     fetchTree().then(data => {
+      isTreeEmpty.value = data.length === 0
       currentData = data.length === 0 ? placeholderData() : data
       initChart(currentData, false)
       showToast(t('ui.treeUpdated'), 2500, 'success')
@@ -320,14 +431,25 @@ onMounted(async () => {
 })
 
 watch(localeRef, () => {
-  if (!isLoading.value && currentData.length) initChart(currentData, false)
+  if (isLoading.value) return
+  if (isTreeEmpty.value) currentData = placeholderData()
+  if (currentData.length) initChart(currentData, false)
 })
 
 watch(isEditing, () => {
-  if (!isLoading.value && currentData.length) initChart(currentData, false)
+  if (isLoading.value) return
+  if (currentData.length === 0) {
+    isTreeEmpty.value = true
+    currentData = placeholderData()
+  }
+  if (currentData.length) initChart(currentData, false)
 })
 
 onUnmounted(() => {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
   for (const { event, handler } of eventHandlers) {
     events.removeEventListener(event, handler)
   }
@@ -339,6 +461,21 @@ onUnmounted(() => {
 <template>
   <div class="chart-root">
     <div id="FamilyChart" class="f3"></div>
+    <div v-if="!isLoading && !loadError && isTreeEmpty && !isEditing" class="empty-state">
+      <div class="empty-card">
+        <span class="empty-mark"><BrandMark /></span>
+        <h2 class="empty-title">{{ t('ui.emptyTitle') }}</h2>
+        <p class="empty-text">{{ t('ui.emptyDescription') }}</p>
+        <button
+          type="button"
+          class="empty-btn"
+          :disabled="isEmptyBusy || isLockedByOther || !isConnected"
+          @click="startEmptyTree"
+        >
+          {{ isLockedByOther ? t('ui.someoneEditing') : t('ui.addFirstPerson') }}
+        </button>
+      </div>
+    </div>
     <div v-if="isLoading" class="chart-state" role="status">
       <div class="spinner" aria-hidden="true"></div>
       <p>{{ t('ui.loadingTree') }}</p>

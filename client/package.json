@@ -11,6 +11,7 @@
   "dependencies": {
     "d3": "^7.9.2",
     "family-chart": "0.9.0",
+    "html-to-image": "^1.11.13",
     "vue": "^3.5.47",
     "vue-advanced-cropper": "^2.8.9"
   },

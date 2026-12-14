@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import FamilyChart from './components/FamilyChart.vue'
 import AppHeader from './components/AppHeader.vue'
 import Toast from './components/Toast.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
 import Login from './components/Login.vue'
 import BrandMark from './components/BrandMark.vue'
 import { useAuth } from './composables/useAuth'
@@ -36,6 +37,7 @@ onMounted(() => {
     <AppHeader :title="pageTitle" @toggle-orientation="handleToggleOrientation" />
     <FamilyChart ref="familyChartRef" />
     <Toast />
+    <ConfirmDialog />
   </main>
 </template>
 

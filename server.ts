@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync } from "fs";
+import { existsSync, mkdirSync, unlinkSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -10,14 +10,26 @@ const PORT = 3000;
 const SITE_PASSWORD = process.env.SITE_PASSWORD || "";
 const AUTH_ENABLED = SITE_PASSWORD.length > 0;
 
-const activeSessions = new Set<string>();
+const SESSION_MAX_AGE_DAYS = 30;
+
+function getSessionToken(req: Request): string | null {
+  const cookieHeader = req.headers.get("cookie") || "";
+  const match = cookieHeader.match(/(?:^|;\s*)session=([^;]+)/);
+  return match ? match[1] : null;
+}
+
+function sessionExists(token: string): boolean {
+  const row = db.query(
+    "SELECT 1 AS ok FROM sessions WHERE token = ? AND created_at > datetime('now', ?)"
+  ).get(token, `-${SESSION_MAX_AGE_DAYS} days`);
+  return !!row;
+}
 
 function isAuthenticated(req: Request): boolean {
   if (!AUTH_ENABLED) return true;
-  const cookieHeader = req.headers.get("cookie") || "";
-  const match = cookieHeader.match(/(?:^|;\s*)session=([^;]+)/);
-  if (!match) return false;
-  return activeSessions.has(match[1]);
+  const token = getSessionToken(req);
+  if (!token) return false;
+  return sessionExists(token);
 }
 
 function getSessionCookie(token: string): string {
@@ -34,8 +46,10 @@ function handleAuthLogin(req: Request): Promise<Response> {
       return Response.json({ error: "Wrong password" }, { status: 401 });
     }
     const token = crypto.randomUUID();
-    activeSessions.add(token);
-    console.log(`[AUTH] login (total sessions: ${activeSessions.size})`);
+    db.run("INSERT INTO sessions (token) VALUES (?)", [token]);
+    db.run("DELETE FROM sessions WHERE created_at <= datetime('now', ?)", [`-${SESSION_MAX_AGE_DAYS} days`]);
+    const countRow = db.query("SELECT COUNT(*) AS count FROM sessions").get() as { count: number };
+    console.log(`[AUTH] login (total sessions: ${countRow.count})`);
     return new Response(JSON.stringify({ success: true }), {
       headers: {
         "Content-Type": "application/json",
@@ -47,17 +61,12 @@ function handleAuthLogin(req: Request): Promise<Response> {
 }
 
 function handleAuthLogout(req: Request): Response {
-  const cookieHeader = req.headers.get("cookie") || "";
-  const match = cookieHeader.match(/(?:^|;\s*)session=([^;]+)/);
-  if (match) activeSessions.delete(match[1]);
+  const token = getSessionToken(req);
+  if (token) db.run("DELETE FROM sessions WHERE token = ?", [token]);
   return new Response(null, {
     status: 204,
     headers: { "Set-Cookie": clearSessionCookie() },
   });
-}
-
-function handleAuthCheck(_req: Request): Response {
-  return new Response(null, { status: 200 });
 }
 
 if (!existsSync(UPLOADS_DIR)) {
@@ -81,7 +90,19 @@ db.run(`
     uploaded_at DATETIME DEFAULT (datetime('now'))
   )
 `);
+db.run(`
+  CREATE TABLE IF NOT EXISTS sessions (
+    token      TEXT PRIMARY KEY,
+    created_at DATETIME DEFAULT (datetime('now'))
+  )
+`);
 db.run(`INSERT OR IGNORE INTO family_tree (id, data) VALUES (1, '[]')`);
+db.run(`DELETE FROM sessions WHERE created_at <= datetime('now', ?)`, [`-${SESSION_MAX_AGE_DAYS} days`]);
+
+const imageColumns = db.query("PRAGMA table_info(images)").all() as { name: string }[];
+if (!imageColumns.some((column) => column.name === "orphaned_at")) {
+  db.run("ALTER TABLE images ADD COLUMN orphaned_at DATETIME");
+}
 
 interface ClientEntry {
   id: string
@@ -187,11 +208,88 @@ function handleLockRelease(clientId: string): Response {
   return new Response(null, { status: 200 })
 }
 
+function handleLockHeartbeat(req: Request): Promise<Response> {
+  return req.json().then((body: { clientId?: string }) => {
+    if (!lock || lock.clientId !== body?.clientId) {
+      return new Response(null, { status: 404 })
+    }
+    lock.lastActivity = Date.now()
+    return new Response(null, { status: 200 })
+  }).catch(() => Response.json({ error: "Invalid JSON" }, { status: 400 }))
+}
+
 async function handleTreeGet(req: Request): Promise<Response> {
   const row = db.query("SELECT data FROM family_tree WHERE id = 1").get() as { data: string } | null;
   if (!row) return Response.json({ error: "Tree not found" }, { status: 404 });
   return Response.json(JSON.parse(row.data));
 }
+
+function handleTreeMetaGet(): Response {
+  const row = db.query("SELECT name FROM family_tree WHERE id = 1").get() as { name: string } | null;
+  return Response.json({ name: row?.name ?? "My Family" });
+}
+
+async function handleTreeNamePut(req: Request): Promise<Response> {
+  try {
+    const body = await req.json() as { name?: string };
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (!name) return Response.json({ error: "Name is required" }, { status: 400 });
+    if (name.length > 100) return Response.json({ error: "Name is too long" }, { status: 400 });
+    db.run("UPDATE family_tree SET name = ?, updated_at = datetime('now') WHERE id = 1", [name]);
+    broadcast({ type: "tree_name_updated", name });
+    return Response.json({ name });
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+}
+
+const ORPHAN_GRACE_SECONDS = 300;
+
+function extractReferencedUploads(data: unknown): Set<string> {
+  const json = JSON.stringify(data);
+  const references = new Set<string>();
+  for (const match of json.matchAll(/\/uploads\/([A-Za-z0-9_.-]+)/g)) {
+    references.add(match[1]);
+  }
+  return references;
+}
+
+function cleanupOrphanedImages(graceSeconds = ORPHAN_GRACE_SECONDS): void {
+  const rows = db.query(
+    "SELECT id, filename FROM images WHERE orphaned_at IS NOT NULL AND orphaned_at <= datetime('now', ?)"
+  ).all(`-${graceSeconds} seconds`) as { id: string; filename: string }[];
+
+  for (const row of rows) {
+    const thumbPath = join(UPLOADS_DIR, row.filename);
+    const fullFilename = row.filename.replace(/_thumb\.webp$/, "_full.webp");
+    const fullPath = join(UPLOADS_DIR, fullFilename);
+    for (const filePath of [thumbPath, fullPath]) {
+      try {
+        if (existsSync(filePath)) unlinkSync(filePath);
+      } catch (error) {
+        console.error(`[IMAGES] failed to delete ${filePath}:`, error);
+      }
+    }
+    db.run("DELETE FROM images WHERE id = ?", [row.id]);
+    console.log(`[IMAGES] removed orphaned image: ${row.id}`);
+  }
+}
+
+function syncOrphanedImages(data: unknown): void {
+  const referenced = extractReferencedUploads(data);
+  const rows = db.query("SELECT id, filename FROM images").all() as { id: string; filename: string }[];
+  for (const row of rows) {
+    if (referenced.has(row.filename)) {
+      db.run("UPDATE images SET orphaned_at = NULL WHERE id = ?", [row.id]);
+    } else {
+      db.run("UPDATE images SET orphaned_at = datetime('now') WHERE id = ? AND orphaned_at IS NULL", [row.id]);
+    }
+  }
+  cleanupOrphanedImages();
+}
+
+cleanupOrphanedImages();
+setInterval(() => cleanupOrphanedImages(), 5 * 60 * 1000);
 
 async function handleTreePut(req: Request): Promise<Response> {
   const url = new URL(req.url)
@@ -206,6 +304,7 @@ async function handleTreePut(req: Request): Promise<Response> {
       lock.lastActivity = Date.now()
     }
 
+    syncOrphanedImages(data)
     broadcast({ type: "tree_updated" }, senderId || undefined)
 
     return Response.json({ success: true });
@@ -312,12 +411,24 @@ async function handleRequest(req: Request): Promise<Response> {
     return handleTreeGet(req);
   }
 
+  if (req.method === "GET" && pathname === "/api/tree-meta") {
+    return handleTreeMetaGet();
+  }
+
+  if (req.method === "PUT" && pathname === "/api/tree-name") {
+    return handleTreeNamePut(req);
+  }
+
   if (req.method === "GET" && pathname === "/api/events") {
     return handleEvents(req);
   }
 
   if (req.method === "POST" && pathname === "/api/lock") {
     return handleLockAcquire(req);
+  }
+
+  if (req.method === "POST" && pathname === "/api/lock/heartbeat") {
+    return handleLockHeartbeat(req);
   }
 
   if (req.method === "DELETE" && pathname === "/api/lock") {

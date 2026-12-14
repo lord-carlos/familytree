@@ -43,6 +43,31 @@
   display: block;
 }
 
+.title-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text);
+  transition: background 0.15s ease;
+}
+
+.title-btn:hover {
+  background: rgba(217, 207, 192, 0.45);
+}
+
+.title-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
 .title {
   font-size: 17px;
   font-weight: 700;
@@ -51,6 +76,67 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+.title-pencil {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.title-btn:hover .title-pencil,
+.title-btn:focus-visible .title-pencil {
+  opacity: 0.7;
+}
+
+.save-status,
+.connection-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.save-saving .status-dot {
+  background: var(--color-primary);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.save-saved {
+  color: var(--color-primary-hover);
+}
+
+.save-saved .status-dot {
+  background: var(--color-primary);
+}
+
+.save-error {
+  color: var(--color-danger);
+}
+
+.connection-status {
+  color: var(--color-danger);
+}
+
+.connection-status .status-dot {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
 }
 
 .header-actions {
@@ -89,12 +175,6 @@
 .icon-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.logout-btn:hover:not(:disabled) {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-  border-color: #E8C4BE;
 }
 
 .btn-edit,
@@ -170,5 +250,10 @@
   .btn-done {
     padding: 0 10px;
     font-size: 12.5px;
+  }
+
+  .save-status .status-label,
+  .connection-status .status-label {
+    display: none;
   }
 }

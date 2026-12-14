@@ -1,9 +1,45 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useSSE } from './useSSE'
 import { useAuth } from './useAuth'
 
 const isLockedByOther = ref(false)
 const isEditing = ref(false)
+const HEARTBEAT_INTERVAL = 60 * 1000
+
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+
+function stopHeartbeat() {
+  if (heartbeatTimer !== null) {
+    clearInterval(heartbeatTimer)
+    heartbeatTimer = null
+  }
+}
+
+function startHeartbeat() {
+  stopHeartbeat()
+  heartbeatTimer = setInterval(async () => {
+    const { clientId } = useSSE()
+    if (!clientId.value) return
+    const { apiFetch } = useAuth()
+    try {
+      const res = await apiFetch('/api/lock/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: clientId.value }),
+      })
+      if (res.status === 404) {
+        isEditing.value = false
+      }
+    } catch {
+      // network failure; keep editing and retry next interval
+    }
+  }, HEARTBEAT_INTERVAL)
+}
+
+watch(isEditing, (editing) => {
+  if (editing) startHeartbeat()
+  else stopHeartbeat()
+})
 
 async function acquireLock(): Promise<boolean> {
   const { clientId } = useSSE()
@@ -46,6 +82,11 @@ async function releaseLock(): Promise<boolean> {
   return false
 }
 
+function resetLockState() {
+  isEditing.value = false
+  isLockedByOther.value = false
+}
+
 export function useEditLock() {
-  return { isLockedByOther, isEditing, acquireLock, releaseLock }
+  return { isLockedByOther, isEditing, acquireLock, releaseLock, resetLockState }
 }
