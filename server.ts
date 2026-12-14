@@ -40,6 +40,7 @@ function handleAuthLogin(req: Request): Promise<Response> {
       headers: {
         "Content-Type": "application/json",
         "Set-Cookie": getSessionCookie(token),
+        "X-Auth-Enabled": "1",
       },
     });
   }).catch(() => Response.json({ error: "Invalid JSON" }, { status: 400 }));
@@ -296,10 +297,9 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (pathname === "/api/auth/check" && req.method === "GET") {
-    if (!AUTH_ENABLED) return new Response(null, { status: 200 });
-    return isAuthenticated(req)
-      ? new Response(null, { status: 200 })
-      : new Response(null, { status: 401 });
+    const authHeaders = { "X-Auth-Enabled": AUTH_ENABLED ? "1" : "0" };
+    const ok = !AUTH_ENABLED || isAuthenticated(req);
+    return new Response(null, { status: ok ? 200 : 401, headers: authHeaders });
   }
 
   if (AUTH_ENABLED && !isAuthenticated(req)) {

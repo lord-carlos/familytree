@@ -28,17 +28,27 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
 <template>
   <div class="language-switcher" ref="switcherRef">
-    <button class="lang-btn" @click="toggle" :title="locale">
+    <button
+      class="lang-btn"
+      type="button"
+      :title="locale"
+      :aria-label="locale"
+      :aria-expanded="isOpen"
+      aria-haspopup="listbox"
+      @click="toggle"
+    >
       {{ locale.toUpperCase() }}
     </button>
-    <ul v-if="isOpen" class="lang-dropdown">
-      <li
-        v-for="loc in supportedLocales"
-        :key="loc.code"
-        :class="{ active: loc.code === locale }"
-        @click="selectLocale(loc.code)"
-      >
-        {{ loc.label }}
+    <ul v-if="isOpen" class="lang-dropdown" role="listbox">
+      <li v-for="loc in supportedLocales" :key="loc.code" role="option" :aria-selected="loc.code === locale">
+        <button
+          type="button"
+          class="lang-option"
+          :class="{ active: loc.code === locale }"
+          @click="selectLocale(loc.code)"
+        >
+          {{ loc.label }}
+        </button>
       </li>
     </ul>
   </div>

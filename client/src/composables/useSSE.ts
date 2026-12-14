@@ -37,6 +37,7 @@ function connect() {
     console.log(`[SSE] error (readyState: ${es?.readyState})`)
     isConnected.value = false
     if (es?.readyState === EventSource.CLOSED) {
+      es = null
       const { isAuthenticated } = useAuth()
       if (isAuthenticated.value) {
         setTimeout(() => {
@@ -53,6 +54,7 @@ function disconnect() {
     es = null
   }
   isConnected.value = false
+  clientId.value = null
 }
 
 export function useSSE() {

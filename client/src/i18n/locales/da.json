@@ -21,13 +21,26 @@
     "lockedByOther": "En anden redigerer lige nu. Prøv igen senere.",
     "someoneEditing": "Nogen redigerer",
     "treeUpdated": "Slægtstræ opdateret",
-    "lockExpired": "Redigering udløbet. Klik på Rediger for at fortsætte."
+    "lockExpired": "Redigering udløbet. Klik på Rediger for at fortsætte.",
+    "logout": "Log ud",
+    "toggleOrientation": "Skift retning",
+    "loading": "Indlæser...",
+    "loadingTree": "Indlæser slægtstræ...",
+    "loadTreeError": "Kunne ikke indlæse slægtstræet.",
+    "retry": "Prøv igen",
+    "saveFailed": "Kunne ikke gemme ændringer. Prøv igen.",
+    "connectionError": "Forbindelsesfejl. Prøv igen.",
+    "loginFailed": "Login mislykkedes. Prøv igen.",
+    "close": "Luk",
+    "addRelative": "Tilføj pårørende",
+    "editPerson": "Rediger person"
   },
   "auth": {
     "title": "Log ind",
     "password": "Adgangskode",
     "submit": "Log ind",
     "wrongPassword": "Forkert adgangskode",
-    "loading": "Indlæser..."
+    "loading": "Indlæser...",
+    "networkError": "Netværksfejl. Prøv igen."
   }
 }

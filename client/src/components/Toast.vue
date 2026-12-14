@@ -1,7 +1,13 @@
 <template>
   <div class="toast-container">
     <TransitionGroup name="toast">
-      <div v-for="toast in toasts" :key="toast.id" class="toast">
+      <div
+        v-for="toast in toasts"
+        :key="toast.id"
+        class="toast"
+        :class="`toast-${toast.type}`"
+        :role="toast.type === 'error' ? 'alert' : 'status'"
+      >
         {{ toast.message }}
       </div>
     </TransitionGroup>

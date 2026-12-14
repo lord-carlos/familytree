@@ -1,107 +1,468 @@
 .f3 {
   --background-color: var(--color-bg);
   --text-color: var(--color-text);
+  --female-color: var(--color-female);
+  --male-color: var(--color-male);
+  --genderless-color: #B8ADA0;
+  font-family: var(--font-sans);
 }
 
-.f3-close-btn {
-  color: var(--color-text) !important;
-  background: var(--color-border-light) !important;
-  border-radius: 50% !important;
-  width: 36px !important;
-  height: 36px !important;
-  font-size: 35px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-.f3-close-btn:hover {
-  background: var(--color-border) !important;
-}
+/* Card labels */
 
 .f3 div.card-image-circle div.card-label {
-  background-color: rgba(61, 50, 41, 0.75);
-  color: var(--color-bg);
-  backdrop-filter: blur(2px);
+  background-color: rgba(255, 253, 249, 0.95);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(61, 50, 41, 0.14);
+  backdrop-filter: blur(4px);
+  padding: 4px 8px;
+  bottom: -10px;
+  max-width: 190px;
+  line-height: 1.3;
+  font-size: 12px;
 }
 
-#FamilyChart svg line,
-#FamilyChart svg path {
-  stroke: var(--color-border) !important;
+.f3 div.card-image-circle div.card-label > div:first-child {
+  font-weight: 600;
+  font-size: 12.5px;
 }
 
-/* todo .. something */
+.f3 div.card-image-circle div.card-label > div:not(:first-child) {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+}
+
+.f3 div.card-image-circle div.card-label > div:empty {
+  display: none;
+}
+
+.f3 div.card > div {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.f3 div.card:hover > div {
+  transform: translateY(-2px);
+}
+
+.f3 div.card:hover .card-inner {
+  box-shadow: 0 6px 18px rgba(61, 50, 41, 0.22);
+}
+
+.f3 div.card-main .card-inner {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(74, 124, 89, 0.15);
+}
+
+.f3 div.card-inner.f3-path-to-main {
+  outline: 3px solid #9BBFA5;
+  outline-offset: 2px;
+}
+
 .f3 div.card-new-rel .card-inner,
 .f3 div.card-new-rel .person-icon svg {
-  background-color: var(--color-bg-card) !important;
+  background-color: var(--color-bg-card);
 }
-
 
 .f3 div.card-to-add .card-inner {
-  background: var(--color-bg-card) !important;
+  background: var(--color-bg-card);
+  border: 2px dashed var(--color-border);
 }
 
-
-.f3-form-cont {
-  background: var(--color-bg-card) !important;
-  border: 1px solid var(--color-border) !important;
-  font-size: 16px !important;
+.f3 div.card-to-add .card-inner .card-label {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+  font-weight: 600;
 }
 
-.f3-form-cont input,
-.f3-form-cont textarea,
-.f3-form-cont select {
-  font-size: 18px !important;
-  padding: 10px 12px !important;
-  border: 1px solid var(--color-border) !important;
-  border-radius: 6px !important;
-  background: var(--color-bg) !important;
-  color: var(--color-text) !important;
+.f3 div.card-to-add .card-label,
+.f3 div.card-to-add .card-label div {
+  color: #fff;
 }
 
-.f3-form-cont input:focus,
-.f3-form-cont textarea:focus,
-.f3-form-cont select:focus {
-  outline: 2px solid var(--color-primary) !important;
-  outline-offset: 1px !important;
+/* Links */
+
+#FamilyChart svg.main_svg line,
+#FamilyChart svg.main_svg path {
+  stroke: #CBBFAE;
 }
 
-.f3-form-cont button {
-  font-size: 16px !important;
-  padding: 10px 20px !important;
-  border-radius: 6px !important;
-  background: var(--color-primary) !important;
-  color: white !important;
-  border: none !important;
-  cursor: pointer !important;
-}
-
-.f3-form-cont button:hover {
-  background: var(--color-primary-hover) !important;
-}
+/* History controls */
 
 .f3-nav-cont {
   background: transparent;
-  z-index: 10;
-  padding: 8px 12px;
-  max-height: 50px;
+  z-index: 4;
+  padding: 0;
+  max-height: none;
   align-items: center;
   width: auto;
   right: auto;
+  top: calc(var(--header-height) + var(--safe-top) + 4px);
+  left: 10px;
 }
 
-.f3-form-cont label {
-  color: var(--color-text) !important;
-  font-weight: 500 !important;
+.f3-history-controls {
+  padding: 0;
+  display: flex;
+  gap: 6px;
+  background: transparent;
+}
+
+.f3-back-button,
+.f3-forward-button {
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 7px;
+  border-radius: 9px;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border-light);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.f3-back-button:hover:not(.disabled),
+.f3-forward-button:hover:not(.disabled) {
+  background: var(--color-border-light);
+}
+
+/* Person panel / form */
+
+.f3-form-cont {
+  background: var(--color-bg-card);
+  border-left: 1px solid var(--color-border);
+  box-shadow: -10px 0 32px rgba(61, 50, 41, 0.12);
+  color: var(--color-text);
+  font-size: 15px;
+  scrollbar-width: thin;
+}
+
+.f3-form-cont.opened {
+  width: 360px !important;
+}
+
+.f3-form {
+  padding: 18px 22px 28px;
 }
 
 .f3-form-cont:empty {
-  display: none !important;
+  display: none;
 }
+
+.f3-close-btn {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-border-light);
+  color: var(--color-text);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+
+.f3-close-btn:hover {
+  background: var(--color-border);
+}
+
+.f3-form > .f3-close-btn + div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: -2px -6px 10px 0;
+}
+
+.f3-add-relative-btn,
+.f3-edit-btn {
+  position: relative;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 7px;
+  border-radius: 9px;
+  color: var(--color-text);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.f3-add-relative-btn:hover,
+.f3-edit-btn:hover {
+  background: var(--color-border-light);
+  color: var(--color-primary);
+}
+
+.f3-add-relative-btn svg,
+.f3-edit-btn svg {
+  width: 100%;
+  height: 100%;
+}
+
+.f3-info-field {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.f3-info-field:has(+ .f3-form-buttons) {
+  border-bottom: none;
+}
+
+.f3-form.non-editable hr {
+  display: none;
+}
+
+.f3-form.non-editable > div:has(> .f3-delete-btn),
+.f3-form.non-editable > div:has(> .f3-remove-relative-btn) {
+  display: none;
+}
+
+.f3-info-field:has(.f3-avatar-display) {
+  text-align: center;
+}
+
+.f3-info-field-label,
+.f3-form-field label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.f3-info-field-value {
+  display: block;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  outline: none;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.f3-info-field-value:empty::before {
+  content: '—';
+  color: var(--color-border);
+}
+
+.f3-form-field {
+  margin-bottom: 14px;
+}
+
+.f3-form-cont input[type="text"],
+.f3-form-cont textarea,
+.f3-form-cont select {
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 16px;
+  line-height: 1.4;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.f3-form-cont input[type="text"]:focus,
+.f3-form-cont textarea:focus,
+.f3-form-cont select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(74, 124, 89, 0.16);
+}
+
+.f3-form-cont .f3-date-input-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.f3-date-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.f3-date-wrapper input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.f3-date-picker-btn {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.f3-date-picker-btn:hover {
+  background: var(--color-border-light);
+  border-color: var(--color-border);
+}
+
+.f3-radio-group {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.f3-radio-group label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.f3-radio-group label:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+  font-weight: 600;
+}
+
+.f3-radio-group input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.f3-form button {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.f3-form-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.f3-form-buttons button {
+  flex: 1;
+}
+
+.f3-form button[type="submit"] {
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  color: #fff;
+}
+
+.f3-form button[type="submit"]:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.f3-form .f3-cancel-btn {
+  background: transparent;
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.f3-form .f3-cancel-btn:hover {
+  background: var(--color-border-light);
+}
+
+.f3-form .f3-delete-btn,
+.f3-form .f3-remove-relative-btn {
+  width: 100%;
+  background: transparent;
+  border: 1px solid #E3BDB7;
+  color: var(--color-danger);
+}
+
+.f3-form .f3-delete-btn:hover,
+.f3-form .f3-remove-relative-btn:hover,
+.f3-remove-relative-btn.active {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+  color: var(--color-danger-hover);
+}
+
+.f3-form hr {
+  margin: 18px 0 14px;
+  border: none;
+  border-top: 1px solid var(--color-border-light);
+  opacity: 1;
+}
+
+.f3-form > div:has(> .f3-delete-btn),
+.f3-form > div:has(> .f3-remove-relative-btn) {
+  margin-bottom: 8px;
+}
+
+/* Modal */
+
+.f3-modal-content {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+  padding: 20px;
+}
+
+.f3-modal-close {
+  color: var(--color-text-muted);
+}
+
+/* Mobile */
 
 @media (max-width: 768px) {
   .f3 {
-    --f3-form-height: 40vh;
+    --f3-form-height: 60dvh;
   }
 
   .f3:has(.f3-form-cont:not(:empty)) {
@@ -117,17 +478,40 @@
     top: auto !important;
     width: 100% !important;
     max-width: 100% !important;
+    height: auto !important;
     max-height: var(--f3-form-height) !important;
-    border-radius: 16px 16px 0 0 !important;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15) !important;
+    border-left: none !important;
+    border-top: 1px solid var(--color-border) !important;
+    border-radius: 20px 20px 0 0 !important;
+    box-shadow: 0 -10px 40px rgba(61, 50, 41, 0.18) !important;
     overflow-y: auto !important;
+    padding-bottom: var(--safe-bottom);
   }
 
-  .f3-card-cont {
-    width: 140px !important;
+  .f3-form-cont.opened {
+    width: 100% !important;
   }
 
-  .f3-card-inner {
-    padding: 8px !important;
+  .f3-form {
+    padding: 16px 18px calc(20px + var(--safe-bottom));
+  }
+
+  .f3-close-btn {
+    top: 14px;
+    left: 14px;
+  }
+
+  .f3-nav-cont {
+    top: calc(var(--header-height) + var(--safe-top));
+    left: 6px;
+  }
+
+  .f3 div.card-image-circle div.card-label {
+    max-width: 160px;
+    font-size: 11px;
+  }
+
+  .f3 div.card-image-circle div.card-label > div:first-child {
+    font-size: 11.5px;
   }
 }

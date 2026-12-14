@@ -21,13 +21,26 @@
     "lockedByOther": "Jemand anderes bearbeitet gerade. Versuche es später erneut.",
     "someoneEditing": "Jemand bearbeitet",
     "treeUpdated": "Stammbaum aktualisiert",
-    "lockExpired": "Bearbeitungssitzung abgelaufen. Klicke auf Bearbeiten zum Fortfahren."
+    "lockExpired": "Bearbeitungssitzung abgelaufen. Klicke auf Bearbeiten zum Fortfahren.",
+    "logout": "Abmelden",
+    "toggleOrientation": "Ausrichtung wechseln",
+    "loading": "Laden...",
+    "loadingTree": "Stammbaum wird geladen...",
+    "loadTreeError": "Der Stammbaum konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "saveFailed": "Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.",
+    "connectionError": "Verbindungsfehler. Bitte versuche es erneut.",
+    "loginFailed": "Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
+    "close": "Schließen",
+    "addRelative": "Verwandte Person hinzufügen",
+    "editPerson": "Person bearbeiten"
   },
   "auth": {
     "title": "Anmelden",
     "password": "Passwort",
     "submit": "Anmelden",
     "wrongPassword": "Falsches Passwort",
-    "loading": "Laden..."
+    "loading": "Laden...",
+    "networkError": "Netzwerkfehler. Bitte versuche es erneut."
   }
 }

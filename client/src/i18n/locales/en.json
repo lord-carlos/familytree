@@ -21,13 +21,26 @@
     "lockedByOther": "Someone else is currently editing. Try again later.",
     "someoneEditing": "Someone is editing",
     "treeUpdated": "Tree updated",
-    "lockExpired": "Your edit session expired. Click Edit to continue."
+    "lockExpired": "Your edit session expired. Click Edit to continue.",
+    "logout": "Log out",
+    "toggleOrientation": "Toggle orientation",
+    "loading": "Loading...",
+    "loadingTree": "Loading family tree...",
+    "loadTreeError": "Could not load the family tree.",
+    "retry": "Try again",
+    "saveFailed": "Could not save changes. Please try again.",
+    "connectionError": "Connection error. Please try again.",
+    "loginFailed": "Login failed. Please try again.",
+    "close": "Close",
+    "addRelative": "Add relative",
+    "editPerson": "Edit person"
   },
   "auth": {
     "title": "Sign In",
     "password": "Password",
     "submit": "Enter",
     "wrongPassword": "Wrong password",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "networkError": "Network error. Please try again."
   }
 }

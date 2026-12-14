@@ -2,6 +2,7 @@ import { ref } from 'vue'
 
 const isAuthenticated = ref(false)
 const isChecking = ref(true)
+const authEnabled = ref(false)
 
 async function apiFetch(url: string, options?: RequestInit): Promise<Response> {
   const res = await fetch(url, options)
@@ -15,6 +16,7 @@ async function checkAuth(): Promise<void> {
   isChecking.value = true
   try {
     const res = await fetch('/api/auth/check')
+    authEnabled.value = res.headers.get('x-auth-enabled') === '1'
     isAuthenticated.value = res.ok
   } catch {
     isAuthenticated.value = false
@@ -32,6 +34,9 @@ async function login(password: string): Promise<{ success: boolean; error?: stri
     })
     if (res.ok) {
       isAuthenticated.value = true
+      if (res.headers.has('x-auth-enabled')) {
+        authEnabled.value = res.headers.get('x-auth-enabled') === '1'
+      }
       return { success: true }
     }
     return { success: false, error: 'Wrong password' }
@@ -41,10 +46,13 @@ async function login(password: string): Promise<{ success: boolean; error?: stri
 }
 
 async function logout(): Promise<void> {
-  await fetch('/api/auth/logout', { method: 'POST' })
-  isAuthenticated.value = false
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' })
+  } finally {
+    isAuthenticated.value = false
+  }
 }
 
 export function useAuth() {
-  return { isAuthenticated, isChecking, checkAuth, login, logout, apiFetch }
+  return { isAuthenticated, isChecking, authEnabled, checkAuth, login, logout, apiFetch }
 }

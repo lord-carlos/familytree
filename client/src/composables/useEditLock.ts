@@ -9,27 +9,41 @@ async function acquireLock(): Promise<boolean> {
   const { clientId } = useSSE()
   const { apiFetch } = useAuth()
   if (!clientId.value) return false
-  const res = await apiFetch('/api/lock', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId: clientId.value }),
-  })
-  if (res.ok) {
-    isEditing.value = true
-    return true
+  try {
+    const res = await apiFetch('/api/lock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: clientId.value }),
+    })
+    if (res.ok) {
+      isEditing.value = true
+      return true
+    }
+  } catch {
+    // network failure
   }
   return false
 }
 
-async function releaseLock() {
+async function releaseLock(): Promise<boolean> {
   const { clientId } = useSSE()
   const { apiFetch } = useAuth()
-  const res = await apiFetch(`/api/lock?clientId=${clientId.value}`, {
-    method: 'DELETE',
-  })
-  if (res.ok) {
+  if (!clientId.value) {
     isEditing.value = false
+    return true
   }
+  try {
+    const res = await apiFetch(`/api/lock?clientId=${clientId.value}`, {
+      method: 'DELETE',
+    })
+    if (res.ok || res.status === 404) {
+      isEditing.value = false
+      return true
+    }
+  } catch {
+    // network failure
+  }
+  return false
 }
 
 export function useEditLock() {
