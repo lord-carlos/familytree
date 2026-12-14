@@ -1,5 +1,6 @@
 data/
 uploads/
+screenshots/
 
 # dependencies (bun install)
 node_modules

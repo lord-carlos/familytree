@@ -7,11 +7,13 @@
     "dev:client": "cd client && bun run dev",
     "dev:server": "bun run --watch server.ts",
     "build": "cd client && bun run build",
-    "start": "bun run server.ts"
+    "start": "bun run server.ts",
+    "screenshot": "bun run scripts/screenshot.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "concurrently": "^9.1.2",
-    "typescript": "^5"
+    "concurrently": "^9.2.5",
+    "playwright": "^1.66.0",
+    "typescript": "^5.9.3"
   }
 }
