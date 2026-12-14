@@ -7,6 +7,7 @@
 
 - [ ] **Fix layout for multiple spouses / divorced partners**
   When a person has two spouses (e.g. first and second wife), the spouses are currently grouped near each other and connected to each other instead of being placed left and right of the central person. Two spouses with children is the priority case; also decide on a sensible layout for 3+ spouses if needed.
+  Concrete example from the local complex test tree: Alex Müller has spouses Maria Schneider and Sophie Wagner; Lena/Tom are Alex+Maria's children, while Mia/Noah are Alex+Sophie's children (the stored `parents` arrays are correct). The chart draws Alex, Maria, Sophie in a row and makes Mia/Noah look like they belong to Maria+Sophie instead of Alex+Sophie. Likely cause in `family-chart`: `setupSpouses()` places all of a person's spouses on one side based on gender, and child-link positioning then attaches children to the wrong pair. Fix likely needs a custom layout/patch around spouse placement and child links.
 
 ## Local test data
 
