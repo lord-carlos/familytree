@@ -5,6 +5,7 @@ WORKDIR /app
 COPY package.json bun.lock* ./
 COPY client/package.json ./client/
 COPY client/bun.lock* ./client/
+COPY client/patches ./client/patches
 RUN bun install --frozen-lockfile
 RUN cd client && bun install --frozen-lockfile
 COPY client ./client
