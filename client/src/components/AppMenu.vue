@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useI18n } from '../i18n'
+import type { LocaleCode } from '../i18n'
 
 defineProps<{
   authEnabled: boolean
@@ -8,13 +9,14 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (e: 'toggle-orientation'): void
   (e: 'rename'): void
   (e: 'export-json'): void
   (e: 'export-image'): void
   (e: 'logout'): void
 }>()
 
-const { t } = useI18n()
+const { t, locale, setLocale, supportedLocales } = useI18n()
 const isOpen = ref(false)
 const menuRef = ref<HTMLElement | null>(null)
 
@@ -26,9 +28,14 @@ function close() {
   isOpen.value = false
 }
 
-function emitAction(action: 'rename' | 'export-json' | 'export-image' | 'logout') {
+function selectLocale(code: LocaleCode) {
+  setLocale(code)
+}
+
+function emitAction(action: 'toggle-orientation' | 'rename' | 'export-json' | 'export-image' | 'logout') {
   close()
-  if (action === 'rename') emit('rename')
+  if (action === 'toggle-orientation') emit('toggle-orientation')
+  else if (action === 'rename') emit('rename')
   else if (action === 'export-json') emit('export-json')
   else if (action === 'export-image') emit('export-image')
   else emit('logout')
@@ -58,7 +65,7 @@ onUnmounted(() => {
 <template>
   <div class="app-menu" ref="menuRef">
     <button
-      class="icon-btn menu-btn"
+      class="menu-btn"
       type="button"
       :title="t('ui.menu')"
       :aria-label="t('ui.menu')"
@@ -74,6 +81,42 @@ onUnmounted(() => {
       </svg>
     </button>
     <ul v-if="isOpen" class="menu-dropdown" role="menu">
+      <li role="none">
+        <button type="button" class="menu-item" role="menuitem" @click="emitAction('toggle-orientation')">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 1l4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="M7 23l-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+          {{ t('ui.toggleOrientation') }}
+        </button>
+      </li>
+      <li class="menu-language" role="none">
+        <div class="language-label">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18" />
+            <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z" />
+          </svg>
+          <span>{{ t('ui.language') }}</span>
+        </div>
+        <div class="language-segment" role="group" :aria-label="t('ui.language')">
+          <button
+            v-for="loc in supportedLocales"
+            :key="loc.code"
+            type="button"
+            class="lang-option"
+            :class="{ active: loc.code === locale }"
+            :aria-pressed="loc.code === locale"
+            :title="loc.label"
+            @click="selectLocale(loc.code)"
+          >
+            {{ loc.code.toUpperCase() }}
+          </button>
+        </div>
+      </li>
+      <li class="menu-divider" role="separator"></li>
       <li role="none">
         <button type="button" class="menu-item" role="menuitem" @click="emitAction('rename')">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

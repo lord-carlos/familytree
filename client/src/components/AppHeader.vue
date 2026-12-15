@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import LanguageSwitcher from './LanguageSwitcher.vue'
 import BrandMark from './BrandMark.vue'
 import AppMenu from './AppMenu.vue'
 import TreeNameDialog from './TreeNameDialog.vue'
@@ -14,7 +13,7 @@ import { useTreeExport } from '../composables/useTreeExport'
 import { useI18n } from '../i18n'
 
 const props = defineProps<{ title: string }>()
-defineEmits<{ 'toggle-orientation': [] }>()
+const emit = defineEmits<{ 'toggle-orientation': [] }>()
 
 const { isLockedByOther, isEditing, acquireLock, releaseLock, resetLockState } = useEditLock()
 const { isConnected, hasConnected, connectionFailed, disconnect, events } = useSSE()
@@ -128,7 +127,7 @@ async function handleLogout() {
 
 <template>
   <header class="app-header">
-    <div class="brand">
+    <div class="brand-pill">
       <span class="brand-mark"><BrandMark /></span>
       <button
         type="button"
@@ -181,24 +180,10 @@ async function handleLogout() {
       >
         {{ t('ui.doneEditing') }}
       </button>
-      <LanguageSwitcher />
-      <button
-        class="icon-btn toggle-btn"
-        type="button"
-        :title="t('ui.toggleOrientation')"
-        :aria-label="t('ui.toggleOrientation')"
-        @click="$emit('toggle-orientation')"
-      >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M17 1l4 4-4 4" />
-          <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-          <path d="M7 23l-4-4 4-4" />
-          <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-        </svg>
-      </button>
       <AppMenu
         :auth-enabled="authEnabled"
         :disabled="isBusy || isExporting"
+        @toggle-orientation="emit('toggle-orientation')"
         @rename="showRenameDialog = true"
         @export-json="handleExportJson"
         @export-image="handleExportImage"
