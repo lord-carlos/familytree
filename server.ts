@@ -353,13 +353,19 @@ async function handleImageUpload(req: Request, personId: string): Promise<Respon
   })
 }
 
-async function handleStaticFile(filename: string): Promise<Response> {
+async function handleStaticFile(req: Request, filename: string): Promise<Response> {
   const filepath = join(UPLOADS_DIR, filename);
   const file = Bun.file(filepath);
   if (!(await file.exists())) {
     return new Response("Not found", { status: 404 });
   }
-  return new Response(file);
+  const url = new URL(req.url);
+  const cacheControl = url.searchParams.has("v")
+    ? "public, max-age=31536000, immutable"
+    : "public, max-age=3600";
+  const headers = new Headers({ "Cache-Control": cacheControl });
+  if (file.type) headers.set("Content-Type", file.type);
+  return new Response(file, { headers });
 }
 
 function serveVueBuild(req: Request): Promise<Response> | Response {
@@ -370,12 +376,16 @@ function serveVueBuild(req: Request): Promise<Response> | Response {
   
   const filePath = join(__dirname, "client", "dist", pathname);
   const file = Bun.file(filePath);
+  const isHashedAsset = pathname.startsWith("/assets/");
+  const cacheControl = isHashedAsset
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
   
   return file.exists().then(exists => {
-    if (exists) return new Response(file);
+    if (exists) return new Response(file, { headers: { "Cache-Control": cacheControl } });
     const indexFile = Bun.file(join(__dirname, "client", "dist", "index.html"));
     return indexFile.exists().then(indexExists => {
-      if (indexExists) return new Response(indexFile);
+      if (indexExists) return new Response(indexFile, { headers: { "Cache-Control": "no-cache" } });
       return new Response("Not found", { status: 404 });
     });
   });
@@ -448,7 +458,7 @@ async function handleRequest(req: Request): Promise<Response> {
 
   if (pathname.startsWith("/uploads/")) {
     const filename = pathname.replace("/uploads/", "");
-    return handleStaticFile(filename);
+    return handleStaticFile(req, filename);
   }
 
   if (pathname.startsWith("/api/")) {
