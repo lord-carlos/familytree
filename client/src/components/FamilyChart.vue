@@ -17,6 +17,7 @@ import {
   pickBestHiddenCard,
   type HiddenCardSummary,
 } from '../utils/hiddenRelatives'
+import { formatLifespan, getPersonInitials } from '../utils/cardInitials'
 
 type ChartType = ReturnType<typeof f3.createChart>
 type EditTreeType = ReturnType<ChartType['editTree']>
@@ -221,6 +222,79 @@ function decorateHiddenCards() {
       miniTreeEl.classList.add('f3-hidden-branch')
     }
   }
+}
+
+function decorateCardAvatars() {
+  const chart = f3Chart
+  if (!chart) return
+  const container = chartContainerEl ?? document.querySelector('#FamilyChart')
+  if (!container) return
+
+  const treeNodes = chart.store.getTree()?.data ?? []
+  container.querySelectorAll<HTMLElement>('#htmlSvg .cards_view .card').forEach((cardEl) => {
+    if (
+      cardEl.classList.contains('card-to-add')
+      || cardEl.classList.contains('card-new-rel')
+      || cardEl.classList.contains('card-unknown')
+    ) {
+      return
+    }
+    const tid = cardEl.dataset.id
+    if (!tid) return
+
+    let person: f3.Datum | undefined
+    const node = treeNodes.find((treeNode) => String(treeNode.tid ?? treeNode.data?.id) === tid)
+    if (node?.data) person = node.data
+    if (!person) person = chart.store.getDatum(tid)
+    if (!person) return
+
+    const data = person.data ?? {}
+    const inner = cardEl.querySelector<HTMLElement>('.card-inner')
+    if (!inner) return
+
+    const avatar = typeof data.avatar === 'string' ? data.avatar.trim() : ''
+    let initialsEl = inner.querySelector<HTMLElement>('.f3-initials-avatar')
+    if (avatar.length > 0) {
+      inner.classList.remove('f3-has-initials')
+      initialsEl?.remove()
+    } else {
+      inner.classList.add('f3-has-initials')
+      const initials = getPersonInitials(
+        typeof data['first name'] === 'string' ? data['first name'] : undefined,
+        typeof data['last name'] === 'string' ? data['last name'] : undefined,
+      )
+      if (!initialsEl) {
+        initialsEl = document.createElement('span')
+        initialsEl.className = 'f3-initials-avatar'
+        initialsEl.setAttribute('aria-hidden', 'true')
+        const label = inner.querySelector('.card-label')
+        if (label) inner.insertBefore(initialsEl, label)
+        else inner.appendChild(initialsEl)
+      }
+      if (initialsEl.textContent !== initials) initialsEl.textContent = initials
+    }
+
+    const label = inner.querySelector<HTMLElement>('.card-label')
+    if (!label) return
+    Array.from(label.children).forEach((child, index) => {
+      if (index === 0 || child.classList.contains('f3-card-lifespan')) return
+      child.classList.add('f3-raw-date-line')
+    })
+    const birthday = typeof data.birthday === 'string' ? data.birthday : undefined
+    const deathDate = typeof data['death date'] === 'string' ? data['death date'] : undefined
+    const lifespan = formatLifespan(birthday, deathDate)
+    let lifespanEl = label.querySelector<HTMLElement>('.f3-card-lifespan')
+    if (!lifespan) {
+      lifespanEl?.remove()
+    } else {
+      if (!lifespanEl) {
+        lifespanEl = document.createElement('div')
+        lifespanEl.className = 'f3-card-lifespan'
+        label.appendChild(lifespanEl)
+      }
+      if (lifespanEl.textContent !== lifespan) lifespanEl.textContent = lifespan
+    }
+  })
 }
 
 function updateHiddenAffordances() {
@@ -549,6 +623,7 @@ function initChart(data: f3.Data, animate = true) {
 
   f3Chart.setAfterUpdate(() => {
     updateHiddenAffordances()
+    decorateCardAvatars()
     syncHistoryWithMain()
   })
 
