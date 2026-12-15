@@ -45,6 +45,7 @@ const loadError = ref('')
 const isTreeEmpty = ref(false)
 const isEmptyBusy = ref(false)
 const hiddenTotal = ref(0)
+const rootVisible = ref(true)
 const suggestedHiddenCard = ref<{ id: string; count: number; name: string } | null>(null)
 let hiddenCards: HiddenCardSummary[] = []
 
@@ -159,6 +160,7 @@ function updateHiddenAffordances() {
   if (!chart || !tree) {
     hiddenCards = []
     hiddenTotal.value = 0
+    rootVisible.value = true
     suggestedHiddenCard.value = null
     return
   }
@@ -166,8 +168,14 @@ function updateHiddenAffordances() {
   const summary = computeHiddenRelatives(tree.data, chart.store.getData())
   hiddenCards = summary.cards
   hiddenTotal.value = summary.hiddenTotal
+  rootVisible.value = summary.rootVisible
 
-  const best = summary.hiddenTotal > 0 ? pickBestHiddenCard(summary.cards) : null
+  const rootBranch = !summary.rootVisible && summary.rootId
+    ? summary.cards.find(card => card.hiddenIds.includes(summary.rootId!)) ?? null
+    : null
+  const best = summary.hiddenTotal > 0
+    ? rootBranch ?? pickBestHiddenCard(summary.cards)
+    : null
   if (best) {
     const person = chart.store.getDatum(best.id)
     suggestedHiddenCard.value = {
@@ -480,6 +488,7 @@ function destroyChart() {
   f3Chart = null
   hiddenCards = []
   hiddenTotal.value = 0
+  rootVisible.value = true
   suggestedHiddenCard.value = null
   const container = document.querySelector('#FamilyChart')
   if (container) container.innerHTML = ''
@@ -588,7 +597,7 @@ onUnmounted(() => {
   <div class="chart-root">
     <div id="FamilyChart" class="f3"></div>
     <div
-      v-if="hiddenTotal > 0"
+      v-if="hiddenTotal > 0 && !rootVisible"
       class="hidden-notice"
       role="status"
       aria-live="polite"

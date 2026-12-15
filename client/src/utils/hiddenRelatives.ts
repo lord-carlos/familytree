@@ -26,6 +26,8 @@ export interface HiddenRelativesSummary {
   hiddenTotal: number
   hiddenIds: string[]
   cards: HiddenCardSummary[]
+  rootId: string | null
+  rootVisible: boolean
 }
 
 function isRealPerson(person: PersonLike): boolean {
@@ -82,6 +84,10 @@ export function computeHiddenRelatives(
     }
   }
 
+  // The first real person is the tree's root, matching family-chart's default main person.
+  const rootId = allData.find(isRealPerson)?.id ?? null
+  const rootVisible = rootId !== null && visibleIds.has(rootId)
+
   const hiddenIds = [...people.keys()].filter(id => !visibleIds.has(id))
   const cards: HiddenCardSummary[] = []
   const seenTids = new Set<string>()
@@ -118,7 +124,7 @@ export function computeHiddenRelatives(
     })
   }
 
-  return { hiddenTotal: hiddenIds.length, hiddenIds, cards }
+  return { hiddenTotal: hiddenIds.length, hiddenIds, cards, rootId, rootVisible }
 }
 
 export function pickBestHiddenCard(cards: readonly HiddenCardSummary[]): HiddenCardSummary | null {
