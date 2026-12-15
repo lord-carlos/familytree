@@ -59,7 +59,16 @@
     "hiddenRelatives": "skjulte pårørende",
     "hiddenNoticeHint": "Tryk på et +-mærke på et kort for at vise dem",
     "showHidden": "Vis",
-    "showHiddenFor": "Vis {count} {relatives} af {name}"
+    "showHiddenFor": "Vis {count} {relatives} af {name}",
+    "findPerson": "Søg",
+    "searchPlaceholder": "Søg efter familiemedlemmer...",
+    "noSearchResults": "Ingen matchende personer fundet",
+    "recenter": "Centrer slægtstræ",
+    "viewProfile": "Vis profil",
+    "parents": "Forældre",
+    "spouses": "Partnere",
+    "children": "Børn",
+    "noDetailsYet": "Ingen datoer registreret endnu"
   },
   "auth": {
     "title": "Log ind",

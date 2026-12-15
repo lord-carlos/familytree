@@ -59,7 +59,16 @@
     "hiddenRelatives": "versteckte Verwandte",
     "hiddenNoticeHint": "Tippe auf ein +-Abzeichen auf einer Karte, um sie anzuzeigen",
     "showHidden": "Anzeigen",
-    "showHiddenFor": "{count} {relatives} von {name} anzeigen"
+    "showHiddenFor": "{count} {relatives} von {name} anzeigen",
+    "findPerson": "Suchen",
+    "searchPlaceholder": "Familienmitglieder suchen...",
+    "noSearchResults": "Keine passenden Personen gefunden",
+    "recenter": "Stammbaum zentrieren",
+    "viewProfile": "Profil ansehen",
+    "parents": "Eltern",
+    "spouses": "Partner",
+    "children": "Kinder",
+    "noDetailsYet": "Noch keine Daten hinterlegt"
   },
   "auth": {
     "title": "Anmelden",

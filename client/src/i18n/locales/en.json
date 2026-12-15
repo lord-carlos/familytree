@@ -59,7 +59,16 @@
     "hiddenRelatives": "hidden relatives",
     "hiddenNoticeHint": "Tap a + badge on a card to show them",
     "showHidden": "Show",
-    "showHiddenFor": "Show {count} {relatives} of {name}"
+    "showHiddenFor": "Show {count} {relatives} of {name}",
+    "findPerson": "Find",
+    "searchPlaceholder": "Search family members...",
+    "noSearchResults": "No matching family members",
+    "recenter": "Re-center tree",
+    "viewProfile": "View profile",
+    "parents": "Parents",
+    "spouses": "Partners",
+    "children": "Children",
+    "noDetailsYet": "No dates recorded yet"
   },
   "auth": {
     "title": "Sign In",
