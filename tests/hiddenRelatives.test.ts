@@ -23,6 +23,22 @@ describe('computeHiddenRelatives', () => {
     expect(summary.hiddenTotal).toBe(0)
     expect(summary.hiddenIds).toEqual([])
     expect(summary.cards).toEqual([])
+    expect(summary.rootId).toBe('a')
+    expect(summary.rootVisible).toBe(true)
+  })
+
+  test('reports when the root node (first person) is not displayed', () => {
+    const people = [
+      person('root', { children: ['child'] }),
+      person('child', { parents: ['root'], spouses: ['spouse'] }),
+      person('spouse', { spouses: ['child'] }),
+    ]
+    const tree: TreeNodeLike[] = [{ tid: 'child', data: people[1]! }]
+    const summary = computeHiddenRelatives(tree, people)
+    expect(summary.rootId).toBe('root')
+    expect(summary.rootVisible).toBe(false)
+    expect(summary.hiddenIds).toEqual(['root', 'spouse'])
+    expect(summary.cards.find(c => c.id === 'child')?.hiddenIds).toEqual(['root', 'spouse'])
   })
 
   test('counts hidden branch reachable from a card missing direct relatives', () => {
