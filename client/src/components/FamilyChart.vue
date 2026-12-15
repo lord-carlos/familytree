@@ -30,6 +30,8 @@ let openFirstPersonOnEdit = false
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSaveData: f3.Data | null = null
 let saveVersion = 0
+let hiddenDecorationRaf: number | null = null
+let chartContainerEl: HTMLElement | null = null
 
 const { t, localeRef } = useI18n()
 const { events, connect, clientId, isConnected } = useSSE()
@@ -105,11 +107,6 @@ function handlePopState() {
   revealPerson(targetId)
 }
 
-function applyReadableMobileView() {
-  if (!f3Chart || !isMobile() || currentData.length <= 4) return
-  f3Chart.updateTree({ tree_position: 'main_to_middle', scale: MOBILE_SCALE, transition_time: 0 })
-}
-
 function toggleOrientation() {
   isVertical.value = !isVertical.value
   localStorage.setItem('orientation', isVertical.value ? 'vertical' : 'horizontal')
@@ -118,8 +115,12 @@ function toggleOrientation() {
   } else {
     f3Chart?.setOrientationHorizontal()
   }
-  f3Chart?.updateTree()
-  applyReadableMobileView()
+  if (!f3Chart) return
+  if (isMobile() && currentData.length > 4) {
+    f3Chart.updateTree({ transition_time: 0 })
+  } else {
+    f3Chart.updateTree()
+  }
 }
 
 const hiddenCountLabel = computed(() => {
@@ -137,21 +138,51 @@ function personDisplayName(person: { data?: Record<string, unknown> }): string {
 function revealPerson(personId: string) {
   if (!f3Chart) return
   f3Chart.updateMainId(personId)
-  if (isMobile() && currentData.length > 4) {
-    f3Chart.updateTree({ tree_position: 'main_to_middle', scale: MOBILE_SCALE })
-  } else {
-    f3Chart.updateTree({})
-  }
+  f3Chart.updateTree({})
 }
 
 function revealRoot() {
   if (rootId.value) revealPerson(rootId.value)
 }
 
+function cancelScheduledHiddenDecoration() {
+  if (hiddenDecorationRaf !== null) {
+    cancelAnimationFrame(hiddenDecorationRaf)
+    hiddenDecorationRaf = null
+  }
+}
+
+function scheduleHiddenDecoration() {
+  cancelScheduledHiddenDecoration()
+  hiddenDecorationRaf = requestAnimationFrame(() => {
+    hiddenDecorationRaf = null
+    decorateHiddenCards()
+  })
+}
+
+function resetHiddenState() {
+  cancelScheduledHiddenDecoration()
+  hiddenCards = []
+  if (hiddenTotal.value !== 0) hiddenTotal.value = 0
+  if (!rootVisible.value) rootVisible.value = true
+  if (rootId.value !== null) rootId.value = null
+  if (suggestedHiddenCard.value !== null) suggestedHiddenCard.value = null
+}
+
+function handleHiddenBadgeClick(event: Event) {
+  const target = event.target as Element | null
+  const badge = target?.closest<HTMLButtonElement>('.f3-hidden-badge')
+  if (!badge) return
+  event.preventDefault()
+  event.stopPropagation()
+  const personId = badge.dataset.personId
+  if (personId) revealPerson(personId)
+}
+
 function decorateHiddenCards() {
   const chart = f3Chart
   if (!chart) return
-  const container = document.querySelector('#FamilyChart')
+  const container = chartContainerEl ?? document.querySelector('#FamilyChart')
   if (!container) return
 
   const cardElements = new Map<string, HTMLElement>()
@@ -174,20 +205,21 @@ function decorateHiddenCards() {
       name: name || '?',
     })
 
-    const badge = document.createElement('button')
-    badge.type = 'button'
-    badge.className = 'f3-hidden-badge'
-    badge.textContent = `+${summary.hiddenCount}`
-    badge.setAttribute('aria-label', label)
-    badge.title = label
-    badge.addEventListener('click', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      revealPerson(summary.id)
-    })
-
-    miniTreeEl.replaceChildren(badge)
-    miniTreeEl.classList.add('f3-hidden-branch')
+    let badge = miniTreeEl.querySelector<HTMLButtonElement>('.f3-hidden-badge')
+    if (!badge) {
+      badge = document.createElement('button')
+      badge.type = 'button'
+      badge.className = 'f3-hidden-badge'
+      miniTreeEl.replaceChildren(badge)
+    }
+    badge.dataset.personId = summary.id
+    const badgeText = `+${summary.hiddenCount}`
+    if (badge.textContent !== badgeText) badge.textContent = badgeText
+    if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label)
+    if (badge.title !== label) badge.title = label
+    if (!miniTreeEl.classList.contains('f3-hidden-branch')) {
+      miniTreeEl.classList.add('f3-hidden-branch')
+    }
   }
 }
 
@@ -195,33 +227,39 @@ function updateHiddenAffordances() {
   const chart = f3Chart
   const tree = chart?.store.getTree()
   if (!chart || !tree) {
-    hiddenCards = []
-    hiddenTotal.value = 0
-    rootVisible.value = true
-    rootId.value = null
-    suggestedHiddenCard.value = null
+    resetHiddenState()
     return
   }
 
   const summary = computeHiddenRelatives(tree.data, chart.store.getData())
   hiddenCards = summary.cards
-  hiddenTotal.value = summary.hiddenTotal
-  rootVisible.value = summary.rootVisible
-  rootId.value = summary.rootId
+  if (hiddenTotal.value !== summary.hiddenTotal) hiddenTotal.value = summary.hiddenTotal
+  if (rootVisible.value !== summary.rootVisible) rootVisible.value = summary.rootVisible
+  if (rootId.value !== summary.rootId) rootId.value = summary.rootId
 
   const best = summary.hiddenTotal > 0 ? pickBestHiddenCard(summary.cards) : null
+  let nextSuggested: { id: string; count: number; name: string } | null = null
   if (best) {
     const person = chart.store.getDatum(best.id)
-    suggestedHiddenCard.value = {
+    nextSuggested = {
       id: best.id,
       count: best.hiddenCount,
       name: person ? personDisplayName(person) : '',
     }
-  } else {
-    suggestedHiddenCard.value = null
+  }
+  const prevSuggested = suggestedHiddenCard.value
+  if (!nextSuggested) {
+    if (prevSuggested !== null) suggestedHiddenCard.value = null
+  } else if (
+    !prevSuggested
+    || prevSuggested.id !== nextSuggested.id
+    || prevSuggested.count !== nextSuggested.count
+    || prevSuggested.name !== nextSuggested.name
+  ) {
+    suggestedHiddenCard.value = nextSuggested
   }
 
-  decorateHiddenCards()
+  scheduleHiddenDecoration()
 }
 
 defineExpose({ toggleOrientation })
@@ -440,18 +478,13 @@ function setupFormExtensions(cont: HTMLElement, form_creator: FormCreatorWithDat
   }
   addDatePicker('birthday')
   addDatePicker('death date')
-
-  // Opening the form makes family-chart re-fit the tree; restore readable zoom on mobile.
-  if (isMobile()) {
-    requestAnimationFrame(() => requestAnimationFrame(applyReadableMobileView))
-  }
 }
 
 function initChart(data: f3.Data, animate = true) {
   destroyChart()
 
   f3Chart = f3.createChart('#FamilyChart', data)
-    .setTransitionTime(animate ? 500 : 0)
+    .setTransitionTime(animate ? 250 : 0)
     .setCardXSpacing(160)
     .setCardYSpacing(150)
     .setSingleParentEmptyCard(true, { label: t('ui.addPerson') })
@@ -474,7 +507,6 @@ function initChart(data: f3.Data, animate = true) {
     .setCardDisplay([['first name', 'last name'], ['birthday'], ['death date']])
     .setMiniTree(true)
     .setStyle('imageCircle')
-    .setOnHoverPathToMain()
 
   if (isEditing.value) {
     f3EditTree = f3Chart.editTree()
@@ -497,16 +529,30 @@ function initChart(data: f3.Data, animate = true) {
     f3EditTree!.setEdit()
   }
 
+  f3Chart.setBeforeUpdate((props: { initial?: boolean; tree_position?: string; scale?: number }) => {
+    if (!props) return
+    const readableMobile = isMobile() && currentData.length > 4
+    if (!readableMobile) return
+    if (props.initial) {
+      // On small screens "fit" zooms the whole tree out until names are unreadable.
+      // Render once directly at a readable zoom focused on the main person instead.
+      props.initial = false
+      props.tree_position = 'main_to_middle'
+      props.scale = MOBILE_SCALE
+    } else if (!props.tree_position) {
+      // family-chart internally calls updateTree({}) for card taps, form saves and
+      // history updates; keep the readable mobile view for those updates too.
+      props.tree_position = 'main_to_middle'
+      props.scale = MOBILE_SCALE
+    }
+  })
+
   f3Chart.setAfterUpdate(() => {
     updateHiddenAffordances()
     syncHistoryWithMain()
   })
 
-  f3Chart.updateTree({ initial: true })
-
-  // On small screens "fit" zooms the whole tree out until names are unreadable.
-  // Start at a readable zoom focused on the main person; the user can pan/zoom.
-  applyReadableMobileView()
+  f3Chart.updateTree({ initial: true, transition_time: 0 })
 
   if (openFirstPersonOnEdit && isEditing.value && f3EditTree) {
     openFirstPersonOnEdit = false
@@ -526,11 +572,7 @@ function destroyChart() {
   f3EditTree?.destroy()
   f3EditTree = null
   f3Chart = null
-  hiddenCards = []
-  hiddenTotal.value = 0
-  rootVisible.value = true
-  rootId.value = null
-  suggestedHiddenCard.value = null
+  resetHiddenState()
   const container = document.querySelector('#FamilyChart')
   if (container) container.innerHTML = ''
 }
@@ -576,6 +618,8 @@ async function startEmptyTree() {
 onMounted(async () => {
   connect()
   window.addEventListener('popstate', handlePopState)
+  chartContainerEl = document.querySelector<HTMLElement>('#FamilyChart')
+  chartContainerEl?.addEventListener('click', handleHiddenBadgeClick, true)
 
   addSSEListener('locked', () => {
     isLockedByOther.value = true
@@ -624,6 +668,9 @@ watch(isEditing, () => {
 
 onUnmounted(() => {
   window.removeEventListener('popstate', handlePopState)
+  cancelScheduledHiddenDecoration()
+  chartContainerEl?.removeEventListener('click', handleHiddenBadgeClick, true)
+  chartContainerEl = null
   if (saveTimer !== null) {
     clearTimeout(saveTimer)
     saveTimer = null
