@@ -1,22 +1,47 @@
 .app-menu {
   position: relative;
+  display: flex;
   pointer-events: auto;
 }
 
 .menu-btn {
   pointer-events: auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.menu-btn:hover:not(:disabled),
+.menu-btn:active:not(:disabled),
+.menu-btn[aria-expanded="true"] {
+  background: var(--color-border-light);
+}
+
+.menu-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .menu-dropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
-  min-width: 210px;
-  padding: 5px;
+  min-width: 228px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
   list-style: none;
-  background: var(--color-bg-card);
+  background: rgba(255, 253, 249, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   box-shadow: var(--shadow-lg);
   z-index: 100;
 }
@@ -28,7 +53,7 @@
   width: 100%;
   padding: 9px 10px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 9px;
   background: transparent;
   color: var(--color-text);
   font-size: 14px;
@@ -58,6 +83,61 @@
 .menu-item-danger:hover {
   background: var(--color-danger-soft);
   color: var(--color-danger-hover);
+}
+
+.menu-language {
+  padding: 6px 4px 8px;
+}
+
+.language-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.language-label svg {
+  flex: 0 0 auto;
+}
+
+.language-segment {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-light);
+}
+
+.lang-option {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lang-option:hover:not(.active) {
+  background: var(--color-border-light);
+  color: var(--color-text);
+}
+
+.lang-option.active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
 }
 
 .menu-divider {
