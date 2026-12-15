@@ -46,6 +46,7 @@ const isTreeEmpty = ref(false)
 const isEmptyBusy = ref(false)
 const hiddenTotal = ref(0)
 const rootVisible = ref(true)
+const rootId = ref<string | null>(null)
 const suggestedHiddenCard = ref<{ id: string; count: number; name: string } | null>(null)
 let hiddenCards: HiddenCardSummary[] = []
 
@@ -127,17 +128,6 @@ const hiddenCountLabel = computed(() => {
   return `${count} ${noun}`
 })
 
-const showHiddenTitle = computed(() => {
-  const best = suggestedHiddenCard.value
-  if (!best) return t('ui.showHidden')
-  const relatives = best.count === 1 ? t('ui.hiddenRelative') : t('ui.hiddenRelatives')
-  return formatMessage(t('ui.showHiddenFor'), {
-    count: best.count,
-    relatives,
-    name: best.name || '?',
-  })
-})
-
 function personDisplayName(person: { data?: Record<string, unknown> }): string {
   const first = typeof person.data?.['first name'] === 'string' ? person.data['first name'].trim() : ''
   const last = typeof person.data?.['last name'] === 'string' ? person.data['last name'].trim() : ''
@@ -154,9 +144,8 @@ function revealPerson(personId: string) {
   }
 }
 
-function revealSuggestedHiddenBranch() {
-  const best = suggestedHiddenCard.value
-  if (best) revealPerson(best.id)
+function revealRoot() {
+  if (rootId.value) revealPerson(rootId.value)
 }
 
 function decorateHiddenCards() {
@@ -209,6 +198,7 @@ function updateHiddenAffordances() {
     hiddenCards = []
     hiddenTotal.value = 0
     rootVisible.value = true
+    rootId.value = null
     suggestedHiddenCard.value = null
     return
   }
@@ -217,13 +207,9 @@ function updateHiddenAffordances() {
   hiddenCards = summary.cards
   hiddenTotal.value = summary.hiddenTotal
   rootVisible.value = summary.rootVisible
+  rootId.value = summary.rootId
 
-  const rootBranch = !summary.rootVisible && summary.rootId
-    ? summary.cards.find(card => card.hiddenIds.includes(summary.rootId!)) ?? null
-    : null
-  const best = summary.hiddenTotal > 0
-    ? rootBranch ?? pickBestHiddenCard(summary.cards)
-    : null
+  const best = summary.hiddenTotal > 0 ? pickBestHiddenCard(summary.cards) : null
   if (best) {
     const person = chart.store.getDatum(best.id)
     suggestedHiddenCard.value = {
@@ -543,6 +529,7 @@ function destroyChart() {
   hiddenCards = []
   hiddenTotal.value = 0
   rootVisible.value = true
+  rootId.value = null
   suggestedHiddenCard.value = null
   const container = document.querySelector('#FamilyChart')
   if (container) container.innerHTML = ''
@@ -673,9 +660,9 @@ onUnmounted(() => {
         v-if="suggestedHiddenCard"
         type="button"
         class="hidden-notice-action"
-        :title="showHiddenTitle"
-        :aria-label="showHiddenTitle"
-        @click="revealSuggestedHiddenBranch"
+        :title="t('ui.showHidden')"
+        :aria-label="t('ui.showHidden')"
+        @click="revealRoot"
       >
         {{ t('ui.showHidden') }}
       </button>
