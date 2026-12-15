@@ -1,3 +1,5 @@
+import { formatLifespan, getPersonInitials as computeInitials } from './cardInitials'
+
 export interface PersonDisplayLike {
   id?: string
   data?: Record<string, unknown>
@@ -34,15 +36,7 @@ export function getPersonFullName(person: PersonDisplayLike): string {
 }
 
 export function getPersonInitials(person: PersonDisplayLike): string {
-  const first = getPersonFirstName(person)
-  const last = getPersonLastName(person)
-  if (first && last) return `${first[0]}${last[0]}`.toUpperCase()
-
-  const single = first || last
-  if (!single) return '?'
-  const words = single.split(/\s+/).filter(Boolean)
-  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase()
-  return single.slice(0, 2).toUpperCase()
+  return computeInitials(getPersonFirstName(person), getPersonLastName(person))
 }
 
 export function getPersonTone(person: PersonDisplayLike): PersonTone {
@@ -64,10 +58,5 @@ export function getPersonYear(value: string): string | null {
 }
 
 export function getPersonLifespan(person: PersonDisplayLike): string {
-  const birth = getPersonYear(getPersonField(person, 'birthday'))
-  const death = getPersonYear(getPersonField(person, 'death date'))
-  if (birth && death) return `${birth} – ${death}`
-  if (birth) return `* ${birth}`
-  if (death) return `† ${death}`
-  return ''
+  return formatLifespan(getPersonField(person, 'birthday'), getPersonField(person, 'death date'))
 }

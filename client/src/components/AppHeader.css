@@ -90,13 +90,18 @@
 
 .title-pencil {
   flex: 0 0 auto;
+  width: 0;
+  margin-left: -4px;
+  overflow: hidden;
   color: var(--color-text-muted);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: width 0.15s ease, margin-left 0.15s ease, opacity 0.15s ease;
 }
 
 .title-btn:hover .title-pencil,
 .title-btn:focus-visible .title-pencil {
+  width: 13px;
+  margin-left: 0;
   opacity: 0.7;
 }
 
