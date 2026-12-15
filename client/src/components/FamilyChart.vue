@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, createApp, h, ref, computed, watch } from 'vue'
+import { onMounted, onUnmounted, createApp, h, ref, computed, watch, nextTick } from 'vue'
 import * as f3 from 'family-chart'
 import './FamilyChart.css'
 import AvatarUpload from './AvatarUpload.vue'
 import BrandMark from './BrandMark.vue'
+import BottomNavBar from './BottomNavBar.vue'
+import PersonSearchSheet from './PersonSearchSheet.vue'
+import PersonProfileSheet from './PersonProfileSheet.vue'
 import { useI18n } from '../i18n'
 import { useSSE } from '../composables/useSSE'
 import { useEditLock } from '../composables/useEditLock'
@@ -33,6 +36,11 @@ let pendingSaveData: f3.Data | null = null
 let saveVersion = 0
 let hiddenDecorationRaf: number | null = null
 let chartContainerEl: HTMLElement | null = null
+let pendingEditPersonId: string | null = null
+let pointerDownFocus: string | null = null
+let pointerDownRecorded = false
+let pointerMoved = false
+let pointerStart: { id: number; x: number; y: number } | null = null
 
 const { t, localeRef } = useI18n()
 const { events, connect, clientId, isConnected } = useSSE()
@@ -52,6 +60,41 @@ const rootVisible = ref(true)
 const rootId = ref<string | null>(null)
 const suggestedHiddenCard = ref<{ id: string; count: number; name: string } | null>(null)
 let hiddenCards: HiddenCardSummary[] = []
+
+const peopleList = ref<f3.Datum[]>([])
+const focusedPersonId = ref<string | null>(null)
+const isSearchOpen = ref(false)
+const profilePersonId = ref<string | null>(null)
+const isEditFormOpen = ref(false)
+
+const focusedPerson = computed(() => {
+  if (!focusedPersonId.value) return null
+  return peopleList.value.find(person => person.id === focusedPersonId.value) ?? null
+})
+
+const focusedPersonName = computed(() => {
+  if (!focusedPerson.value) return ''
+  return personDisplayName(focusedPerson.value)
+})
+
+const profilePerson = computed(() => {
+  if (!profilePersonId.value) return null
+  return peopleList.value.find(person => person.id === profilePersonId.value) ?? null
+})
+
+const realPeopleCount = computed(() =>
+  peopleList.value.filter(person => !person.to_add && !person._new_rel_data).length
+)
+
+const showBottomNav = computed(() =>
+  !isLoading.value
+  && !loadError.value
+  && !isTreeEmpty.value
+  && !isEditing.value
+  && !isSearchOpen.value
+  && !profilePersonId.value
+  && !isEditFormOpen.value
+)
 
 const MOBILE_QUERY = '(max-width: 768px)'
 const MOBILE_SCALE = 0.72
@@ -144,6 +187,130 @@ function revealPerson(personId: string) {
 
 function revealRoot() {
   if (rootId.value) revealPerson(rootId.value)
+}
+
+function applyReadableMobileView() {
+  if (!f3Chart) return
+  if (currentData.length > 4) {
+    f3Chart.updateTree({ tree_position: 'main_to_middle', scale: MOBILE_SCALE })
+  } else {
+    f3Chart.updateTree({ tree_position: 'fit' })
+  }
+}
+
+function handleRecenter() {
+  if (!f3Chart) return
+  const targetId = focusedPersonId.value || rootId.value
+  if (targetId) f3Chart.updateMainId(targetId)
+  if (isMobile()) {
+    applyReadableMobileView()
+  } else {
+    f3Chart.updateTree({ tree_position: 'fit' })
+  }
+}
+
+function handleSelectFromSearch(personId: string) {
+  isSearchOpen.value = false
+  profilePersonId.value = null
+  revealPerson(personId)
+}
+
+function openFocusedProfile() {
+  if (focusedPersonId.value) profilePersonId.value = focusedPersonId.value
+}
+
+function handleSelectRelative(personId: string) {
+  profilePersonId.value = personId
+  revealPerson(personId)
+}
+
+function openPendingEditForm() {
+  if (!pendingEditPersonId || !isEditing.value || !f3EditTree) return
+  const personId = pendingEditPersonId
+  pendingEditPersonId = null
+  isEditFormOpen.value = true
+  const editTree = f3EditTree
+  requestAnimationFrame(() => {
+    if (f3EditTree !== editTree) return
+    editTree.openFormWithId(personId)
+    requestAnimationFrame(() => {
+      if (f3EditTree !== editTree) return
+      const editBtn = document.querySelector('.f3-form-cont .f3-edit-btn') as HTMLElement | null
+      editBtn?.click()
+    })
+  })
+}
+
+async function handleEditPersonFromProfile(personId: string) {
+  profilePersonId.value = null
+  const ok = await acquireLock()
+  if (!ok) {
+    showToast(isLockedByOther.value ? t('ui.lockedByOther') : t('ui.connectionError'), 4000, 'error')
+    return
+  }
+  pendingEditPersonId = personId
+  await nextTick()
+  openPendingEditForm()
+}
+
+function resolvePersonIdFromCard(card: HTMLElement): string | null {
+  const cardId = card.dataset.id
+  if (!cardId) return null
+  const tree = f3Chart?.store.getTree()
+  if (tree) {
+    const node = tree.data.find(entry => entry.tid === cardId || entry.data.id === cardId)
+    if (node) return node.data.id
+  }
+  return cardId.replace(/--x\d+$/, '')
+}
+
+function handleChartPointerDown(event: PointerEvent) {
+  if (isEditing.value) return
+  pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  pointerMoved = false
+  pointerDownFocus = focusedPersonId.value
+  pointerDownRecorded = true
+}
+
+function handleChartPointerMove(event: PointerEvent) {
+  if (!pointerStart || event.pointerId !== pointerStart.id) return
+  const dx = event.clientX - pointerStart.x
+  const dy = event.clientY - pointerStart.y
+  if (dx * dx + dy * dy >= 64) pointerMoved = true
+}
+
+function handleChartPointerEnd(event: PointerEvent) {
+  if (!pointerStart || event.pointerId !== pointerStart.id) return
+  pointerStart = null
+}
+
+function handleChartClickCapture(event: MouseEvent) {
+  if (isEditing.value || !f3Chart) return
+  const target = event.target as Element | null
+  if (!target) return
+  if (target.closest('.f3-hidden-badge') || target.closest('.mini-tree')) return
+  const card = target.closest<HTMLElement>('#htmlSvg .cards_view .card')
+  if (!card) return
+
+  const focusedBefore = pointerDownRecorded && pointerDownFocus !== null
+    ? pointerDownFocus
+    : focusedPersonId.value
+  const moved = pointerMoved
+  pointerMoved = false
+  pointerDownRecorded = false
+  pointerDownFocus = null
+  if (moved) return
+
+  const personId = resolvePersonIdFromCard(card)
+  if (!personId) return
+
+  if (personId === focusedBefore && personId === focusedPersonId.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    profilePersonId.value = personId
+  } else if (profilePersonId.value) {
+    profilePersonId.value = null
+  }
 }
 
 function cancelScheduledHiddenDecoration() {
@@ -625,6 +792,11 @@ function initChart(data: f3.Data, animate = true) {
     updateHiddenAffordances()
     decorateCardAvatars()
     syncHistoryWithMain()
+    peopleList.value = [...f3Chart!.store.getData()]
+    focusedPersonId.value = f3Chart!.store.getMainId() ?? null
+    if (profilePersonId.value && !peopleList.value.some(person => person.id === profilePersonId.value)) {
+      profilePersonId.value = null
+    }
   })
 
   f3Chart.updateTree({ initial: true, transition_time: 0 })
@@ -639,6 +811,7 @@ function initChart(data: f3.Data, animate = true) {
       })
     })
   }
+  openPendingEditForm()
 }
 
 function destroyChart() {
@@ -695,6 +868,11 @@ onMounted(async () => {
   window.addEventListener('popstate', handlePopState)
   chartContainerEl = document.querySelector<HTMLElement>('#FamilyChart')
   chartContainerEl?.addEventListener('click', handleHiddenBadgeClick, true)
+  chartContainerEl?.addEventListener('pointerdown', handleChartPointerDown, true)
+  window.addEventListener('pointermove', handleChartPointerMove, true)
+  window.addEventListener('pointerup', handleChartPointerEnd, true)
+  window.addEventListener('pointercancel', handleChartPointerEnd, true)
+  chartContainerEl?.addEventListener('click', handleChartClickCapture, true)
 
   addSSEListener('locked', () => {
     isLockedByOther.value = true
@@ -732,7 +910,14 @@ watch(localeRef, () => {
   if (currentData.length) initChart(currentData, false)
 })
 
-watch(isEditing, () => {
+watch(isEditing, (editing) => {
+  if (editing) {
+    profilePersonId.value = null
+    isSearchOpen.value = false
+  } else {
+    isEditFormOpen.value = false
+    pendingEditPersonId = null
+  }
   if (isLoading.value) return
   if (currentData.length === 0) {
     isTreeEmpty.value = true
@@ -745,6 +930,11 @@ onUnmounted(() => {
   window.removeEventListener('popstate', handlePopState)
   cancelScheduledHiddenDecoration()
   chartContainerEl?.removeEventListener('click', handleHiddenBadgeClick, true)
+  chartContainerEl?.removeEventListener('pointerdown', handleChartPointerDown, true)
+  window.removeEventListener('pointermove', handleChartPointerMove, true)
+  window.removeEventListener('pointerup', handleChartPointerEnd, true)
+  window.removeEventListener('pointercancel', handleChartPointerEnd, true)
+  chartContainerEl?.removeEventListener('click', handleChartClickCapture, true)
   chartContainerEl = null
   if (saveTimer !== null) {
     clearTimeout(saveTimer)
@@ -812,5 +1002,32 @@ onUnmounted(() => {
       <p>{{ loadError }}</p>
       <button type="button" class="retry-btn" @click="loadTree">{{ t('ui.retry') }}</button>
     </div>
+
+    <BottomNavBar
+      v-if="showBottomNav"
+      :focused-person-name="focusedPersonName"
+      :person-count="realPeopleCount"
+      @open-search="isSearchOpen = true"
+      @open-profile="openFocusedProfile"
+      @recenter="handleRecenter"
+    />
+
+    <PersonSearchSheet
+      :open="isSearchOpen"
+      :people="peopleList"
+      :focused-id="focusedPersonId"
+      @close="isSearchOpen = false"
+      @select="handleSelectFromSearch"
+    />
+
+    <PersonProfileSheet
+      :open="!!profilePersonId"
+      :person="profilePerson"
+      :all-people="peopleList"
+      :can-edit="!isLockedByOther && isConnected"
+      @close="profilePersonId = null"
+      @select-relative="handleSelectRelative"
+      @edit-person="handleEditPersonFromProfile"
+    />
   </div>
 </template>
