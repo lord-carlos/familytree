@@ -140,4 +140,69 @@ const singleSpouseTree = [
   assert.equal(kid.psy, sam.y, 'single spouse: child should attach at parent generation')
 }
 
+// Regression: a sibling's multi-spouse group must not collide with the
+// neighbouring sibling's spouse (production tree layout).
+const neighbouringFamiliesTree = [
+  { id: 'oma', data: { 'first name': 'Oma Gerdi', gender: 'F' }, rels: { parents: [], spouses: ['christian_top'], children: ['karin', 'christian', 'stefan'] } },
+  { id: 'christian_top', data: { 'first name': 'Christian', gender: 'M' }, rels: { parents: [], spouses: ['oma'], children: ['karin', 'christian', 'stefan'] } },
+  { id: 'karin', data: { 'first name': 'Karin', gender: 'F' }, rels: { parents: ['oma', 'christian_top'], spouses: [], children: ['sabine'] } },
+  { id: 'christian', data: { 'first name': 'Christian', gender: 'M' }, rels: { parents: ['oma', 'christian_top'], spouses: ['gina'], children: ['cosima'] } },
+  { id: 'gina', data: { 'first name': 'Gina', gender: 'F' }, rels: { parents: [], spouses: ['christian'], children: ['cosima'] } },
+  { id: 'stefan', data: { 'first name': 'Stefan', gender: 'M' }, rels: { parents: ['oma', 'christian_top'], spouses: ['angela', 'anja'], children: ['elan', 'david', 'miriam'] } },
+  { id: 'angela', data: { 'first name': 'Angela', gender: 'F' }, rels: { parents: [], spouses: ['stefan'], children: ['david', 'miriam'] } },
+  { id: 'anja', data: { 'first name': 'Anja', gender: 'F' }, rels: { parents: [], spouses: ['stefan'], children: ['elan'] } },
+  { id: 'sabine', data: { 'first name': 'Sabine', gender: 'F' }, rels: { parents: ['karin'], spouses: [], children: ['alina'] } },
+  { id: 'cosima', data: { 'first name': 'Cosima', gender: 'F' }, rels: { parents: ['christian', 'gina'], spouses: [], children: [] } },
+  { id: 'elan', data: { 'first name': 'Elan', gender: 'M' }, rels: { parents: ['anja', 'stefan'], spouses: [], children: [] } },
+  { id: 'david', data: { 'first name': 'David', gender: 'M' }, rels: { parents: ['stefan', 'angela'], spouses: [], children: [] } },
+  { id: 'miriam', data: { 'first name': 'Miriam', gender: 'F' }, rels: { parents: ['stefan', 'angela'], spouses: [], children: [] } },
+  { id: 'alina', data: { 'first name': 'Alina', gender: 'F' }, rels: { parents: ['sabine'], spouses: [], children: [] } },
+]
+
+for (const horizontal of [false, true]) {
+  const label = `neighbouring families ${horizontal ? 'horizontal' : 'vertical'}`
+  const lateralSeparation = horizontal ? LEVEL_SEPARATION : NODE_SEPARATION
+  const nodes = layout(neighbouringFamiliesTree, horizontal)
+  const byId = (id: string) => {
+    const found = nodes.find((d: any) => d.data.id === id)
+    assert.ok(found, `${label}: missing node ${id}`)
+    return found as any
+  }
+  const lateral = (d: any) => (horizontal ? d.y : d.x)
+  const depth = (d: any) => (horizontal ? d.x : d.y)
+  const attachLateral = (d: any) => (horizontal ? d.psy : d.psx)
+
+  const rows = new Map<string, any[]>()
+  for (const node of nodes as any[]) {
+    const key = `${node.is_ancestry ? 'a' : 'p'}:${depth(node)}`
+    const row = rows.get(key) ?? []
+    row.push(node)
+    rows.set(key, row)
+  }
+  for (const row of rows.values()) {
+    row.sort((a, b) => lateral(a) - lateral(b))
+    for (let i = 1; i < row.length; i++) {
+      const gap = lateral(row[i]) - lateral(row[i - 1])
+      assert.ok(
+        gap >= lateralSeparation - 1e-6,
+        `${label}: nodes at depth ${depth(row[i])} overlap (${row[i - 1].data.id} / ${row[i].data.id}, gap ${gap})`,
+      )
+    }
+  }
+
+  const christian = byId('christian')
+  const gina = byId('gina')
+  const cosima = byId('cosima')
+  close(attachLateral(cosima), (lateral(christian) + lateral(gina)) / 2, `${label}: Cosima should attach to Christian+Gina`)
+
+  const stefan = byId('stefan')
+  const anja = byId('anja')
+  const angela = byId('angela')
+  const elan = byId('elan')
+  const david = byId('david')
+  const miriam = byId('miriam')
+  close(attachLateral(elan), (lateral(anja) + lateral(stefan)) / 2, `${label}: Elan should attach to Anja+Stefan`)
+  close((lateral(david) + lateral(miriam)) / 2, (lateral(stefan) + lateral(angela)) / 2, `${label}: David/Miriam should be centred under Stefan+Angela`)
+}
+
 console.log('layout verification passed')

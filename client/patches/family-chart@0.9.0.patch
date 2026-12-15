@@ -1,8 +1,16 @@
 diff --git a/dist/family-chart.esm.js b/dist/family-chart.esm.js
-index 3867be0c29f9f0e77fd9906173afdf47947d3e90..3c488f27f0e6f71e5414b5e86eb2bcddd6dd6583 100644
+index 3867be0..4ed3760 100644
 --- a/dist/family-chart.esm.js
 +++ b/dist/family-chart.esm.js
-@@ -692,6 +692,13 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+@@ -598,6 +598,7 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+     setupSpouses(tree, node_separation);
+     if (show_siblings_of_main && !one_level_rels)
+         setupSiblings({ tree, data_stash, node_separation, sortChildrenFunction });
++    resolveOverlaps(tree, node_separation);
+     setupProgenyParentsPos(tree);
+     nodePositioning(tree);
+     tree.forEach(d => d.all_rels_displayed = isAllRelativeDisplayed(d, tree));
+@@ -692,6 +693,13 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
          });
      }
      function setupSpouses(tree, node_separation) {
@@ -16,7 +24,7 @@ index 3867be0c29f9f0e77fd9906173afdf47947d3e90..3c488f27f0e6f71e5414b5e86eb2bcdd
          for (let i = tree.length; i--;) {
              const d = tree[i];
              if (!d.is_ancestry) {
-@@ -701,25 +708,30 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+@@ -701,25 +709,30 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
                  if (spouses.length > 0) {
                      if (one_level_rels && d.depth > 0)
                          continue;
@@ -66,7 +74,7 @@ index 3867be0c29f9f0e77fd9906173afdf47947d3e90..3c488f27f0e6f71e5414b5e86eb2bcdd
                  }
              }
              if (d.parents && d.parents.length === 2) {
-@@ -731,6 +743,164 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
+@@ -731,6 +744,287 @@ function calculateTree(data, { main_id = null, node_separation = 250, level_sepa
                  p1.x = x(p2, p1);
              }
          }
@@ -226,6 +234,129 @@ index 3867be0c29f9f0e77fd9906173afdf47947d3e90..3c488f27f0e6f71e5414b5e86eb2bcdd
 +            if (centerHasChildren) {
 +                const currentCenter = (centerMinX + centerMaxX) / 2;
 +                shiftNodes(centerNodes, d.x - currentCenter);
++            }
++        }
++    }
++    function resolveOverlaps(tree, node_separation) {
++        // Custom multi-spouse groups can extend past the horizontal room that
++        // d3 reserved for them (based only on spouse counts). Pack each
++        // generation row into non-overlapping units and move whole branches
++        // (a bloodline person, their spouses, and/or their descendants) so
++        // links and couple midpoints stay consistent.
++        const EPS = 1e-6;
++        const rows = new Map();
++        for (const d of tree) {
++            const key = `${d.is_ancestry ? 'a' : 'p'}:${d.y}`;
++            let row = rows.get(key);
++            if (!row) {
++                row = [];
++                rows.set(key, row);
++            }
++            row.push(d);
++        }
++        const progenyShiftCache = new Map();
++        const collectProgenyShift = (d) => {
++            const root = d.added && d.spouse ? d.spouse : d;
++            let set = progenyShiftCache.get(root);
++            if (set)
++                return set;
++            set = new Set();
++            const stack = [root];
++            while (stack.length) {
++                const n = stack.pop();
++                if (!n || n.is_ancestry || set.has(n))
++                    continue;
++                set.add(n);
++                if (n.spouses)
++                    n.spouses.forEach(sp => stack.push(sp));
++                if (n.children)
++                    n.children.forEach(ch => stack.push(ch));
++            }
++            progenyShiftCache.set(root, set);
++            return set;
++        };
++        const ancestryRoots = new Map();
++        const getAncestryRoot = (d) => {
++            if (ancestryRoots.has(d))
++                return ancestryRoots.get(d);
++            const partner = d.coparent;
++            if (partner && ancestryRoots.has(partner)) {
++                const root = ancestryRoots.get(partner);
++                ancestryRoots.set(d, root);
++                return root;
++            }
++            ancestryRoots.set(d, d);
++            if (partner)
++                ancestryRoots.set(partner, d);
++            return d;
++        };
++        const ancestryShiftCache = new Map();
++        const collectAncestryShift = (root) => {
++            let set = ancestryShiftCache.get(root);
++            if (set)
++                return set;
++            set = new Set();
++            const stack = [root];
++            while (stack.length) {
++                const n = stack.pop();
++                if (!n || set.has(n))
++                    continue;
++                set.add(n);
++                if (n.coparent)
++                    stack.push(n.coparent);
++                if (n.parents)
++                    n.parents.forEach(p => {
++                        stack.push(p);
++                        if (p && p.coparent)
++                            stack.push(p.coparent);
++                    });
++            }
++            ancestryShiftCache.set(root, set);
++            return set;
++        };
++        const shiftNodes = (nodes, delta) => {
++            if (!delta)
++                return;
++            nodes.forEach(n => {
++                n.x += delta;
++                if (typeof n.sx === 'number')
++                    n.sx += delta;
++            });
++        };
++        const orderedRows = [...rows.entries()].sort((a, b) => {
++            const ya = parseFloat(a[0].slice(2));
++            const yb = parseFloat(b[0].slice(2));
++            return ya - yb;
++        });
++        for (const [key, rowNodes] of orderedRows) {
++            const isAncestry = key[0] === 'a';
++            const units = new Map();
++            for (const d of rowNodes) {
++                const root = isAncestry ? getAncestryRoot(d) : (d.added && d.spouse ? d.spouse : d);
++                let unit = units.get(root);
++                if (!unit) {
++                    unit = { root, minX: Infinity, maxX: -Infinity, shiftSet: null };
++                    units.set(root, unit);
++                }
++                if (d.x < unit.minX)
++                    unit.minX = d.x;
++                if (d.x > unit.maxX)
++                    unit.maxX = d.x;
++            }
++            const list = [...units.values()].sort((a, b) => a.minX - b.minX);
++            list.forEach(unit => {
++                unit.shiftSet = isAncestry ? collectAncestryShift(unit.root) : collectProgenyShift(unit.root);
++            });
++            for (let i = 1; i < list.length; i++) {
++                const prev = list[i - 1];
++                const cur = list[i];
++                const gap = cur.minX - prev.maxX;
++                if (gap < node_separation - EPS) {
++                    const delta = node_separation - gap;
++                    shiftNodes(cur.shiftSet, delta);
++                    cur.minX += delta;
++                    cur.maxX += delta;
++                }
 +            }
 +        }
      }
