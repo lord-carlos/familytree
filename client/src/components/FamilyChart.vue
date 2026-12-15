@@ -51,9 +51,57 @@ let hiddenCards: HiddenCardSummary[] = []
 
 const MOBILE_QUERY = '(max-width: 768px)'
 const MOBILE_SCALE = 0.72
+const MAIN_ID_PARAM = 'main'
+let historyReady = false
 
 function isMobile() {
   return window.matchMedia(MOBILE_QUERY).matches
+}
+
+function getMainIdFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get(MAIN_ID_PARAM)
+}
+
+function buildUrlForMainId(mainId: string | null): string {
+  const url = new URL(window.location.href)
+  if (mainId) {
+    url.searchParams.set(MAIN_ID_PARAM, mainId)
+  } else {
+    url.searchParams.delete(MAIN_ID_PARAM)
+  }
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
+function syncHistoryWithMain() {
+  if (!f3Chart || isTreeEmpty.value) return
+  const mainId = f3Chart.store.getMainId()
+  if (!mainId) return
+  const urlMainId = getMainIdFromUrl()
+  if (historyReady && urlMainId === mainId) return
+  const state = { ...(window.history.state ?? {}), mainId }
+  const url = buildUrlForMainId(mainId)
+  if (!historyReady) {
+    historyReady = true
+    window.history.replaceState(state, '', url)
+  } else {
+    window.history.pushState(state, '', url)
+  }
+}
+
+function handlePopState() {
+  if (!f3Chart) return
+  const data = f3Chart.store.getData()
+  if (!data.length) return
+  const requestedId = getMainIdFromUrl()
+  const targetId = requestedId && data.some(person => person.id === requestedId)
+    ? requestedId
+    : data[0].id
+  if (requestedId !== targetId) {
+    const state = { ...(window.history.state ?? {}), mainId: targetId }
+    window.history.replaceState(state, '', buildUrlForMainId(targetId))
+  }
+  if (f3Chart.store.getMainId() === targetId) return
+  revealPerson(targetId)
 }
 
 function applyReadableMobileView() {
@@ -431,6 +479,11 @@ function initChart(data: f3.Data, animate = true) {
     f3Chart.setOrientationHorizontal()
   }
 
+  const urlMainId = getMainIdFromUrl()
+  if (urlMainId && data.some(person => person.id === urlMainId)) {
+    f3Chart.updateMainId(urlMainId)
+  }
+
   const f3Card = f3Chart.setCardHtml()
     .setCardDisplay([['first name', 'last name'], ['birthday'], ['death date']])
     .setMiniTree(true)
@@ -460,6 +513,7 @@ function initChart(data: f3.Data, animate = true) {
 
   f3Chart.setAfterUpdate(() => {
     updateHiddenAffordances()
+    syncHistoryWithMain()
   })
 
   f3Chart.updateTree({ initial: true })
@@ -534,6 +588,7 @@ async function startEmptyTree() {
 
 onMounted(async () => {
   connect()
+  window.addEventListener('popstate', handlePopState)
 
   addSSEListener('locked', () => {
     isLockedByOther.value = true
@@ -581,6 +636,7 @@ watch(isEditing, () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('popstate', handlePopState)
   if (saveTimer !== null) {
     clearTimeout(saveTimer)
     saveTimer = null
